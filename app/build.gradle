@@ -1,4 +1,4 @@
-plugins {
+﻿plugins {
     id 'com.android.application'
 }
 
@@ -9,8 +9,8 @@ android {
         applicationId "com.designwala.callsync"
         minSdk 26
         targetSdk 32
-        versionCode 5
-        versionName "1.0.4-designwala"
+        versionCode 6
+        versionName "1.0.5-designwala"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
