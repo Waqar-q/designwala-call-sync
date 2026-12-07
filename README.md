@@ -36,7 +36,10 @@ Derived from [MarkoBL/AndroidCallLogSync](https://github.com/MarkoBL/AndroidCall
    11:15 alarm (Android 12+), `PendingIntent.FLAG_IMMUTABLE`, explicit
    `android:exported` on all receivers/activities, boot receiver reschedules
    the alarm.
-10. Build fixes — removed dead `jcenter()`, Gradle/AGP unchanged.
+10. **Logo placement** — launcher icon uses the cropped brand mark only;
+    the home screen shows the full Designwala logo with preserved aspect ratio
+    (`fitCenter`), inside a navy/gold layout.
+11. Build fixes — removed dead `jcenter()`, Gradle/AGP unchanged.
 
 ## Endpoint
 
