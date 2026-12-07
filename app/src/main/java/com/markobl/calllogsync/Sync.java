@@ -18,6 +18,9 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -30,6 +33,22 @@ import java.util.List;
 import java.util.Map;
 
 public class Sync {
+
+    /* Shared with the Apps Script endpoint. Keep this value identical there. */
+    private static final String HMAC_SECRET =
+        "17b6d646db268cc2ea2840ffc5e688fcd179f1de99255a48e0412479249d7a07";
+
+    private static String sign(byte[] payload) throws Exception {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(HMAC_SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] raw = mac.doFinal(payload);
+        char[] hex = "0123456789abcdef".toCharArray();
+        StringBuilder sb = new StringBuilder(raw.length * 2);
+        for (byte b : raw) {
+            sb.append(hex[(b >> 4) & 0xf]).append(hex[b & 0xf]);
+        }
+        return sb.toString();
+    }
 
     public static boolean isEnabled(@NonNull final Context context) {
         SharedPreferences settings = Config.getSharedPreferences(context);
@@ -172,7 +191,9 @@ public class Sync {
 
                 try {
                     byte[] data = json.toString().getBytes(StandardCharsets.UTF_8);
-                    URL url = config.endpoint;
+                    String sig = sign(data);
+                    String endpoint = config.endpoint.toString();
+                    URL url = new URL(endpoint + (endpoint.contains("?") ? "&" : "?") + "sig=" + sig);
 
                     HttpURLConnection connection = (HttpURLConnection) url.openConnection();
                     connection.setRequestMethod("POST");

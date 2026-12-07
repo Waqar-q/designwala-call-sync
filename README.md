@@ -17,7 +17,13 @@ Derived from [MarkoBL/AndroidCallLogSync](https://github.com/MarkoBL/AndroidCall
 3. **UI freeze fix** — the endpoint test no longer joins the network thread on
    the UI thread, so a phone with a long call history does not freeze/close.
    Background worker joins as before.
-4. Build fixes — removed dead `jcenter()`, Gradle/AGP unchanged.
+4. **HMAC-SHA256 signing** — each POST payload is signed with a shared secret
+   and sent as `?sig=<hex>`; the endpoint rejects unsigned/forged requests.
+5. **Fixed daily schedule** — the 15-minute periodic worker is removed. An
+   exact alarm (`setExactAndAllowWhileIdle`) fires at 11:15 local every day,
+   compiled into the app; the time is not editable by staff. Works with
+   battery optimisation ON. A wake lock keeps the POST alive.
+6. Build fixes — removed dead `jcenter()`, Gradle/AGP unchanged.
 
 ## Endpoint
 

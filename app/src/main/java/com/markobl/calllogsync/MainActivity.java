@@ -34,8 +34,8 @@ public class MainActivity extends AppCompatActivity {
         appBarConfiguration = new AppBarConfiguration.Builder(navController.getGraph()).build();
         NavigationUI.setupActionBarWithNavController(this, navController, appBarConfiguration);
 
-        SyncWorker.registerWorker(this);
-        SyncWorker.syncNow(this);
+        /* One fixed daily sync at 11:15 instead of a 15-minute periodic worker. */
+        DailySyncScheduler.schedule(this);
 
         /*
         final Config config = Config.load(this);
