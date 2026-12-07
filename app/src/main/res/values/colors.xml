@@ -1,10 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Designwala / Tech Cluster identity colours (assets/brand/brand.json) -->
+    <!-- Designwala identity -->
     <color name="dw_navy">#FF0E1A2F</color>
     <color name="dw_gold">#FFF5B942</color>
     <color name="dw_blue">#FF4D9BFF</color>
     <color name="dw_ink">#FF946B00</color>
+    <!-- Pinterest-inspired warm, flat surfaces -->
+    <color name="dw_canvas">#FFFAF8F4</color>
+    <color name="dw_surface">#FFFFFFFF</color>
+    <color name="dw_sand">#FFF1EEE8</color>
+    <color name="dw_hairline">#FFE5E5E0</color>
+    <color name="dw_plum">#FF211922</color>
     <color name="white">#FFFFFFFF</color>
     <color name="black">#FF000000</color>
 </resources>

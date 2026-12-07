@@ -1,21 +1,20 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. Designwala navy/gold/blue. -->
+    <!-- Pinterest-inspired warm, flat Designwala theme -->
     <style name="Theme.CallHistory" parent="Theme.MaterialComponents.DayNight.DarkActionBar">
-        <item name="colorPrimary">@color/dw_navy</item>
+        <item name="colorPrimary">@color/dw_canvas</item>
         <item name="colorPrimaryVariant">@color/dw_gold</item>
-        <item name="colorOnPrimary">@color/white</item>
-        <item name="colorSecondary">@color/dw_blue</item>
-        <item name="colorSecondaryVariant">@color/dw_navy</item>
-        <item name="colorOnSecondary">@color/white</item>
-        <item name="android:statusBarColor" tools:targetApi="l">@color/dw_navy</item>
+        <item name="colorOnPrimary">@color/dw_navy</item>
+        <item name="colorSecondary">@color/dw_gold</item>
+        <item name="colorSecondaryVariant">@color/dw_ink</item>
+        <item name="colorOnSecondary">@color/dw_navy</item>
+        <item name="android:statusBarColor" tools:targetApi="l">@color/dw_canvas</item>
 
-        <!-- Designwala typography and controls across the whole app -->
         <item name="android:fontFamily">@font/poppins_regular</item>
         <item name="fontFamily">@font/poppins_regular</item>
-        <item name="android:textColorPrimary">@color/dw_navy</item>
+        <item name="android:textColorPrimary">@color/dw_plum</item>
         <item name="android:textColorSecondary">@color/dw_ink</item>
         <item name="colorControlActivated">@color/dw_gold</item>
-        <item name="android:windowBackground">@color/white</item>
+        <item name="android:windowBackground">@color/dw_canvas</item>
     </style>
 
     <style name="Theme.CallHistory.NoActionBar">
@@ -23,8 +22,9 @@
         <item name="windowNoTitle">true</item>
     </style>
 
-    <style name="Theme.CallHistory.AppBarOverlay" parent="ThemeOverlay.AppCompat.Dark.ActionBar">
-        <item name="colorControlNormal">@color/dw_gold</item>
+    <style name="Theme.CallHistory.AppBarOverlay" parent="ThemeOverlay.AppCompat.Light">
+        <item name="android:textColorPrimary">@color/dw_navy</item>
+        <item name="colorControlNormal">@color/dw_navy</item>
     </style>
 
     <style name="Theme.CallHistory.PopupOverlay" parent="ThemeOverlay.AppCompat.Light" />

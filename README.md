@@ -58,3 +58,5 @@ data is collected. The server stores aggregate-only data for the dashboard.
 
 GitHub Actions workflow `.github/workflows/build-apk.yml` builds a debug APK on
 push / manual dispatch. Download the artifact `designwala-call-sync-apk`.
+
+11. **Pinterest-inspired flat design** - warm off-white canvas, plum/navy text, generous 16-24dp radii, hairline borders, no shadows, circular gold accent chips, gold 16dp-radius button.
