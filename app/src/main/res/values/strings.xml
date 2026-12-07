@@ -11,6 +11,11 @@
     <string name="main_fragment_label">Designwala Call Sync</string>
     <string name="app_subtitle">by Tech Cluster · Indore</string>
     <string name="next_sync">Next auto sync: 11:15 every day (fixed)</string>
+    <string name="sim_title">SIM for call logs</string>
+    <string name="sim_summary">Choose which SIM to send</string>
+    <string name="advanced_header">Advanced (optional)</string>
+    <string name="endpoint_summary">Web app URL from your admin</string>
+    <string name="sync_summary">Runs automatically at 11:15 every day</string>
     <string name="settings_fragment_label">Settings</string>
     <string name="log_fragment_label">Sync Log</string>
 

@@ -28,7 +28,15 @@ Derived from [MarkoBL/AndroidCallLogSync](https://github.com/MarkoBL/AndroidCall
 7. **Poppins font** (Regular/Medium/SemiBold/Bold) bundled in `res/font` and
    applied theme-wide. Brand colours applied to toolbar, themes, controls and
    dialogs (day and night).
-8. Build fixes — removed dead `jcenter()`, Gradle/AGP unchanged.
+8. **Minimal settings UI** — only endpoint, SIM choice, Enable Sync and Test
+   on the main screen; token/last-id/device-name and reset are collapsed under
+   "Advanced (optional)". A `SIM for call logs` selector (SIM 1 / SIM 2 / Both)
+   overrides any `sim=` in the stored URL.
+9. **Latest Android compatibility** — `SCHEDULE_EXACT_ALARM` declared for the
+   11:15 alarm (Android 12+), `PendingIntent.FLAG_IMMUTABLE`, explicit
+   `android:exported` on all receivers/activities, boot receiver reschedules
+   the alarm.
+10. Build fixes — removed dead `jcenter()`, Gradle/AGP unchanged.
 
 ## Endpoint
 

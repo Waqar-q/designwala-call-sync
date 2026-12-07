@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="sim_entries">
+        <item>SIM 1</item>
+        <item>SIM 2</item>
+        <item>Both SIMs</item>
+    </string-array>
+    <string-array name="sim_values">
+        <item>0</item>
+        <item>1</item>
+        <item>-1</item>
+    </string-array>
+</resources>

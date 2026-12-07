@@ -192,8 +192,14 @@ public class Sync {
                 try {
                     byte[] data = json.toString().getBytes(StandardCharsets.UTF_8);
                     String sig = sign(data);
-                    String endpoint = config.endpoint.toString();
-                    URL url = new URL(endpoint + (endpoint.contains("?") ? "&" : "?") + "sig=" + sig);
+                    /* UI SIM choice wins over any sim= already in the stored URL. */
+                    String endpoint = config.endpoint.toString().replaceAll("([?&])sim=[^&]*&?", "$1");
+                    while (endpoint.endsWith("?") || endpoint.endsWith("&"))
+                        endpoint = endpoint.substring(0, endpoint.length() - 1);
+                    if (config.simSlot >= 0)
+                        endpoint += (endpoint.contains("?") ? "&" : "?") + "sim=" + config.simSlot;
+                    endpoint += (endpoint.contains("?") ? "&" : "?") + "sig=" + sig;
+                    URL url = new URL(endpoint);
 
                     HttpURLConnection connection = (HttpURLConnection) url.openConnection();
                     connection.setRequestMethod("POST");

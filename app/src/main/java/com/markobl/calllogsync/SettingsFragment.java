@@ -49,6 +49,7 @@ public class SettingsFragment extends PreferenceFragmentCompat implements Prefer
         editor.putString("name", config.deviceName);
         editor.putString("token", config.deviceToken);
         editor.putString("number", config.deviceNumber);
+        editor.putString("sim", String.valueOf(config.simSlot));
         editor.apply();
 
         setPreferencesFromResource(R.xml.root_preferences, rootKey);
@@ -59,6 +60,7 @@ public class SettingsFragment extends PreferenceFragmentCompat implements Prefer
         findPreference("sync").setOnPreferenceChangeListener(this);
         findPreference("name").setOnPreferenceChangeListener(this);
         findPreference("number").setOnPreferenceChangeListener(this);
+        findPreference("sim").setOnPreferenceChangeListener(this);
 
         findPreference("test").setOnPreferenceClickListener(this);
         findPreference("token").setOnPreferenceClickListener(this);
@@ -211,6 +213,13 @@ public class SettingsFragment extends PreferenceFragmentCompat implements Prefer
             config.deviceNumber = (String)newValue;
             config.save(getActivity());
             return  true;
+        }
+        else if (key.equals("sim"))
+        {
+            try { config.simSlot = Integer.parseInt((String)newValue); }
+            catch (Exception ignored) { config.simSlot = -1; }
+            config.save(getActivity());
+            return true;
         }
 
         return false;

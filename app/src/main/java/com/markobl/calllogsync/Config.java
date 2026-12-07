@@ -25,6 +25,8 @@ public class Config {
     public String deviceName;
     public String deviceToken;
     public String deviceNumber;
+    /* SIM slot to sync: 0 = SIM 1, 1 = SIM 2, -1 = both. */
+    public int simSlot = 0;
     public boolean deviceLocked = false;
 
     public Map<String, String> additionalHeaders = new HashMap<>();

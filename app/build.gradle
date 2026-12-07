@@ -9,8 +9,8 @@ android {
         applicationId "com.designwala.callsync"
         minSdk 26
         targetSdk 32
-        versionCode 3
-        versionName "1.0.2-designwala"
+        versionCode 4
+        versionName "1.0.3-designwala"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
