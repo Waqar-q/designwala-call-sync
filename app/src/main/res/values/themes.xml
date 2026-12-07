@@ -8,6 +8,14 @@
         <item name="colorSecondaryVariant">@color/dw_navy</item>
         <item name="colorOnSecondary">@color/white</item>
         <item name="android:statusBarColor" tools:targetApi="l">@color/dw_navy</item>
+
+        <!-- Designwala typography and controls across the whole app -->
+        <item name="android:fontFamily">@font/poppins_regular</item>
+        <item name="fontFamily">@font/poppins_regular</item>
+        <item name="android:textColorPrimary">@color/dw_navy</item>
+        <item name="android:textColorSecondary">@color/dw_ink</item>
+        <item name="colorControlActivated">@color/dw_gold</item>
+        <item name="android:windowBackground">@color/white</item>
     </style>
 
     <style name="Theme.CallHistory.NoActionBar">

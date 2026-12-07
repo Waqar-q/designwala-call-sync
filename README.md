@@ -23,7 +23,12 @@ Derived from [MarkoBL/AndroidCallLogSync](https://github.com/MarkoBL/AndroidCall
    exact alarm (`setExactAndAllowWhileIdle`) fires at 11:15 local every day,
    compiled into the app; the time is not editable by staff. Works with
    battery optimisation ON. A wake lock keeps the POST alive.
-6. Build fixes — removed dead `jcenter()`, Gradle/AGP unchanged.
+6. **Designwala branded home screen** — logo, title, subtitle, navy gradient
+   background, gold status card showing last sync and the fixed 11:15 next sync.
+7. **Poppins font** (Regular/Medium/SemiBold/Bold) bundled in `res/font` and
+   applied theme-wide. Brand colours applied to toolbar, themes, controls and
+   dialogs (day and night).
+8. Build fixes — removed dead `jcenter()`, Gradle/AGP unchanged.
 
 ## Endpoint
 
