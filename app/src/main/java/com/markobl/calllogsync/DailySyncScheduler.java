@@ -74,6 +74,10 @@ public class DailySyncScheduler extends BroadcastReceiver {
                         Config.setLastCallLogId(app, result.lastCallLogId);
                     }
                 });
+                /* Push any new call-recording files to the office PC. */
+                try { RecordingSync.sync(app); } catch (Exception ex) {
+                    Log.e("DW_SYNC", "recordings: " + ex);
+                }
             } catch (Exception ex) {
                 Log.e("DW_SYNC", "daily sync: " + ex);
             } finally {

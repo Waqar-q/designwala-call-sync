@@ -9,8 +9,10 @@ android {
         applicationId "com.designwala.callsync"
         minSdk 26
         targetSdk 32
-        versionCode 7
-        versionName "1.0.6-designwala"
+        versionCode 8
+        versionName "1.0.7-designwala"
+
+        buildConfigField "String", "RECORD_URL", "\"http://192.168.1.200:8080/api/recordings/upload\""
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -27,6 +29,7 @@ android {
     }
     buildFeatures {
         viewBinding true
+        buildConfig true
     }
 }
 

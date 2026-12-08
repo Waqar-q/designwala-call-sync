@@ -50,6 +50,7 @@ public class SettingsFragment extends PreferenceFragmentCompat implements Prefer
         editor.putString("token", config.deviceToken);
         editor.putString("number", config.deviceNumber);
         editor.putString("sim", String.valueOf(config.simSlot));
+        editor.putString("rec_token", config.recToken);
         editor.apply();
 
         setPreferencesFromResource(R.xml.root_preferences, rootKey);
@@ -61,6 +62,7 @@ public class SettingsFragment extends PreferenceFragmentCompat implements Prefer
         findPreference("name").setOnPreferenceChangeListener(this);
         findPreference("number").setOnPreferenceChangeListener(this);
         findPreference("sim").setOnPreferenceChangeListener(this);
+        findPreference("rec_token").setOnPreferenceChangeListener(this);
 
         findPreference("test").setOnPreferenceClickListener(this);
         findPreference("token").setOnPreferenceClickListener(this);
@@ -73,6 +75,12 @@ public class SettingsFragment extends PreferenceFragmentCompat implements Prefer
             String toast = getString(R.string.call_log_required);
             Toast.makeText(getActivity(), toast, Toast.LENGTH_SHORT).show();
             ActivityCompat.requestPermissions(getActivity(), new String[]{Manifest.permission.READ_CALL_LOG}, 0);
+        }
+        /* Permission to discover call-recording files for the PC sync. */
+        String audioPerm = android.os.Build.VERSION.SDK_INT >= 33
+            ? "android.permission.READ_MEDIA_AUDIO" : Manifest.permission.READ_EXTERNAL_STORAGE;
+        if (ContextCompat.checkSelfPermission(getActivity(), audioPerm) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(getActivity(), new String[]{audioPerm}, 1);
         }
 
         Activity activity = getActivity();
@@ -218,6 +226,12 @@ public class SettingsFragment extends PreferenceFragmentCompat implements Prefer
         {
             try { config.simSlot = Integer.parseInt((String)newValue); }
             catch (Exception ignored) { config.simSlot = -1; }
+            config.save(getActivity());
+            return true;
+        }
+        else if (key.equals("rec_token"))
+        {
+            config.recToken = (String)newValue;
             config.save(getActivity());
             return true;
         }

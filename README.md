@@ -60,3 +60,5 @@ GitHub Actions workflow `.github/workflows/build-apk.yml` builds a debug APK on
 push / manual dispatch. Download the artifact `designwala-call-sync-apk`.
 
 11. **Pinterest-inspired flat design** - warm off-white canvas, plum/navy text, generous 16-24dp radii, hairline borders, no shadows, circular gold accent chips, gold 16dp-radius button.
+
+12. **Recording sync** - finds new call-recording audio files in shared storage and uploads them to the office PC (LAN) at the daily 11:15 run. Requires READ_MEDIA_AUDIO and a recording upload token entered in Settings > Advanced. The app does not record audio itself; the employee's recorder (built-in dialer / JemRec / etc.) creates the files.

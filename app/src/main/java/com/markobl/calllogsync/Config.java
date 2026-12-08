@@ -25,6 +25,8 @@ public class Config {
     public String deviceName;
     public String deviceToken;
     public String deviceNumber;
+    /* Token for uploading call recordings to the office PC. */
+    public String recToken = "";
     /* SIM slot to sync: 0 = SIM 1, 1 = SIM 2, -1 = both. */
     public int simSlot = 0;
     public boolean deviceLocked = false;
@@ -68,6 +70,8 @@ public class Config {
                     config.deviceToken = RandomString.getRandomString(32);
                 if(config.deviceNumber == null)
                     config.deviceNumber = "";
+                if(config.recToken == null)
+                    config.recToken = "";
 
                 if(config.additionalHeaders == null)
                     config.additionalHeaders = new HashMap<>();
