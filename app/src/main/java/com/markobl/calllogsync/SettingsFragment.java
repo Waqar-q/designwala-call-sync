@@ -63,6 +63,7 @@ public class SettingsFragment extends PreferenceFragmentCompat implements Prefer
         findPreference("number").setOnPreferenceChangeListener(this);
         findPreference("sim").setOnPreferenceChangeListener(this);
         findPreference("rec_token").setOnPreferenceChangeListener(this);
+        findPreference("rec_folder").setOnPreferenceClickListener(this);
 
         findPreference("test").setOnPreferenceClickListener(this);
         findPreference("token").setOnPreferenceClickListener(this);
@@ -280,6 +281,14 @@ public class SettingsFragment extends PreferenceFragmentCompat implements Prefer
                 alertDialog.create().show();
             });
         }
+        else if (key.equals("rec_folder"))
+        {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            startActivityForResult(i, 2);
+            return true;
+        }
         else if (key.equals("token"))
         {
             ClipboardManager clipboard = (ClipboardManager) getActivity().getSystemService(Context.CLIPBOARD_SERVICE);
@@ -338,5 +347,23 @@ public class SettingsFragment extends PreferenceFragmentCompat implements Prefer
             startActivity(browserIntent);
         }
         return true;
+    }
+
+    @Override
+    public void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == 2 && resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
+            Uri uri = data.getData();
+            try {
+                getActivity().getContentResolver().takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                RecordingSync.setTree(getActivity(), uri.toString());
+                Preference folder = findPreference("rec_folder");
+                if (folder != null) folder.setSummary("Folder granted: " + uri.getLastPathSegment());
+                Toast.makeText(getActivity(), "Recording folder added", Toast.LENGTH_SHORT).show();
+            } catch (Exception ex) {
+                Toast.makeText(getActivity(), "Could not keep folder access", Toast.LENGTH_SHORT).show();
+            }
+        }
     }
 }

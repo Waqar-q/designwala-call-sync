@@ -49,6 +49,11 @@
             app:summary="@string/rec_token_summary"
             app:useSimpleSummaryProvider="false" />
 
+        <Preference
+            app:key="rec_folder"
+            app:title="@string/rec_folder_title"
+            app:summary="@string/rec_folder_summary" />
+
         <Preference app:key="token" app:title="@string/token_title" />
         <Preference app:key="last_id" app:title="@string/last_id_title" />
         <Preference app:key="setup" app:title="@string/setup_title" app:summary="@string/setup_info" />
