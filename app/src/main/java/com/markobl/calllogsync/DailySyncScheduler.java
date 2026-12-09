@@ -12,41 +12,56 @@ import android.os.PowerManager;
 import android.util.Log;
 
 import java.util.Calendar;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
- * Sends the call log once a day at a FIXED time (11:15 local). The time is
- * compiled in: staff cannot change it from the app UI. Uses an exact alarm
- * that is allowed while the device is dozing, so battery optimisation can
- * stay ON. No 15-minute periodic worker is registered.
+ * One fixed daily sync at 11:15, compiled into the app. If it fails (e.g. the
+ * office Wi-Fi/internet is off), it retries every 15 minutes until it succeeds
+ * or MAX_RETRIES is reached; then it waits for the next 11:15.
  */
 public class DailySyncScheduler extends BroadcastReceiver {
 
     public static final String ACTION = "com.designwala.callsync.DAILY_SYNC";
+    public static final String EXTRA_RETRY = "retry";
     private static final int HOUR = 11;
     private static final int MINUTE = 15;
-    private static final int REQUEST_CODE = 100;
+    private static final int DAILY_CODE = 100;
+    private static final int RETRY_CODE = 101;
+    private static final int RETRY_INTERVAL_MIN = 15;
+    private static final int MAX_RETRIES = 24;   // 6 hours of retries
+    private static final String PREF_ATTEMPT = "syncRetryAttempt";
 
-    public static void schedule(Context context) {
-        Intent i = new Intent(context, DailySyncScheduler.class);
-        i.setAction(ACTION);
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
-        PendingIntent pi = PendingIntent.getBroadcast(context, REQUEST_CODE, i, flags);
+    public static void scheduleDaily(Context context) {
+        schedule(context, dailyTime(), false);
+    }
 
+    private static long dailyTime() {
         Calendar c = Calendar.getInstance();
         c.set(Calendar.HOUR_OF_DAY, HOUR);
         c.set(Calendar.MINUTE, MINUTE);
         c.set(Calendar.SECOND, 0);
         c.set(Calendar.MILLISECOND, 0);
-        if (c.getTimeInMillis() <= System.currentTimeMillis()) c.add(Calendar.DAY_OF_YEAR, 1);
+        if (c.getTimeInMillis() <= System.currentTimeMillis())
+            c.add(Calendar.DAY_OF_YEAR, 1);
+        return c.getTimeInMillis();
+    }
 
+    private static void schedule(Context context, long atMillis, boolean retry) {
+        Intent i = new Intent(context, DailySyncScheduler.class);
+        i.setAction(ACTION);
+        i.putExtra(EXTRA_RETRY, retry);
+        int code = retry ? RETRY_CODE : DAILY_CODE;
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+        PendingIntent pi = PendingIntent.getBroadcast(context, code, i, flags);
         AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
         try {
             if (Build.VERSION.SDK_INT >= 23)
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, c.getTimeInMillis(), pi);
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pi);
             else
-                am.set(AlarmManager.RTC_WAKEUP, c.getTimeInMillis(), pi);
+                am.set(AlarmManager.RTC_WAKEUP, atMillis, pi);
         } catch (Exception ex) {
             Log.e("DW_SYNC", "alarm: " + ex);
         }
@@ -54,37 +69,72 @@ public class DailySyncScheduler extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        /* Schedule tomorrow first, so a failed run cannot stop future days. */
-        schedule(context);
-        if (!Sync.isEnabled(context)) return;
+        final boolean retry = intent != null && intent.getBooleanExtra(EXTRA_RETRY, false);
+        int attempt = retry
+            ? Config.getSharedPreferences(context).getInt(PREF_ATTEMPT, 0)
+            : 0;
+
+        if (!Sync.isEnabled(context)) {
+            Config.getSharedPreferences(context).edit().putInt(PREF_ATTEMPT, 0).apply();
+            scheduleDaily(context);
+            return;
+        }
 
         final PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
         final PowerManager.WakeLock lock = pm == null ? null
             : pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "designwala:call-sync");
-        if (lock != null) lock.acquire(2 * 60 * 1000L);
+        if (lock != null) lock.acquire(3 * 60 * 1000L);
 
         final Context app = context.getApplicationContext();
+        final int thisAttempt = attempt;
         new Thread(() -> {
+            final boolean[] callOk = {false};
             try {
                 Config config = Config.load(app);
-                if (config.endpoint == null) return;
-                long lastId = Config.getLastCallLogId(app);
-                Sync.syncCallHistory(app, config, lastId, result -> {
-                    if (result.syncResultType == SyncResultType.SUCCESS) {
-                        Config.setLastCallLogId(app, result.lastCallLogId);
-                    }
-                });
-                /* Push any new call-recording files to the office PC. */
-                try { RecordingSync.sync(app); } catch (Exception ex) {
-                    Log.e("DW_SYNC", "recordings: " + ex);
+                if (config.endpoint == null) { callOk[0] = false; }
+                else {
+                    long lastId = Config.getLastCallLogId(app);
+                    final CountDownLatch latch = new CountDownLatch(1);
+                    Sync.syncCallHistory(app, config, lastId, result -> {
+                        if (result.syncResultType == SyncResultType.SUCCESS) {
+                            Config.setLastCallLogId(app, result.lastCallLogId);
+                            callOk[0] = true;
+                        } else if (result.syncResultType == SyncResultType.NOTHING_TO_SYNC) {
+                            callOk[0] = true;
+                        }
+                        latch.countDown();
+                    });
+                    /* The result callback is posted to the main thread; wait
+                       for it before deciding whether a retry is needed. */
+                    try { latch.await(90, TimeUnit.SECONDS); }
+                    catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
                 }
             } catch (Exception ex) {
-                Log.e("DW_SYNC", "daily sync: " + ex);
-            } finally {
-                new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                    if (lock != null && lock.isHeld()) lock.release();
-                }, 90 * 1000L);
+                Log.e("DW_SYNC", "call logs: " + ex);
             }
+
+            boolean recOk;
+            try { recOk = RecordingSync.sync(app); }
+            catch (Exception ex) { Log.e("DW_SYNC", "recordings: " + ex); recOk = false; }
+
+            boolean ok = callOk[0] && recOk;
+            if (ok) {
+                Config.getSharedPreferences(app).edit().putInt(PREF_ATTEMPT, 0).apply();
+                scheduleDaily(app);
+            } else if (thisAttempt < MAX_RETRIES) {
+                int next = thisAttempt + 1;
+                Config.getSharedPreferences(app).edit().putInt(PREF_ATTEMPT, next).apply();
+                schedule(app, System.currentTimeMillis() + RETRY_INTERVAL_MIN * 60 * 1000L, true);
+                Log.w("DW_SYNC", "sync failed - retry " + next + "/" + MAX_RETRIES + " in 15 min");
+            } else {
+                Config.getSharedPreferences(app).edit().putInt(PREF_ATTEMPT, 0).apply();
+                scheduleDaily(app);
+                Log.w("DW_SYNC", "sync failed after " + MAX_RETRIES + " retries - waiting for next 11:15");
+            }
+
+            new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                if (lock != null && lock.isHeld()) lock.release();
+            }, 90 * 1000L);
         }).start();
     }
 }

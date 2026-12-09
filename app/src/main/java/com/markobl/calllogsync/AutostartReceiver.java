@@ -8,6 +8,6 @@ public class AutostartReceiver extends BroadcastReceiver
 {
     public void onReceive(Context context, Intent intent)
     {
-        DailySyncScheduler.schedule(context);
+        DailySyncScheduler.scheduleDaily(context);
     }
 }

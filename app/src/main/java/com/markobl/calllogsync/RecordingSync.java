@@ -34,9 +34,9 @@ public class RecordingSync {
         return false;
     }
 
-    public static void sync(Context context) {
+    public static boolean sync(Context context) {
         String token = Config.load(context).recToken;
-        if (token == null || token.isEmpty()) return;
+        if (token == null || token.isEmpty()) return true;  // nothing configured
         long last = Config.getSharedPreferences(context).getLong(PREF_LAST, 0);
         long now = System.currentTimeMillis();
         boolean allOk = true;
@@ -67,7 +67,7 @@ public class RecordingSync {
             c = context.getContentResolver().query(
                 MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, projection, null, null,
                 MediaStore.Audio.Media.DATE_MODIFIED + " DESC");
-            if (c == null) return;
+            if (c == null) return false;
             while (c.moveToNext()) {
                 String path = c.getString(3);
                 if (!isRecordingFile(path)) continue;
@@ -90,6 +90,7 @@ public class RecordingSync {
            is retried on the next run instead of being lost. */
         if (allOk) Config.getSharedPreferences(context).edit().putLong(PREF_LAST, now).apply();
         Log.i("DW_REC", "recordings sent: " + sent);
+        return allOk;
     }
 
     private static boolean upload(Context context, Uri uri, String name) {
