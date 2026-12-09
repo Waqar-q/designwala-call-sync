@@ -20,6 +20,7 @@
     <string name="rec_token_summary">Given by your admin (office LAN only)</string>
     <string name="rec_folder_title">Recording folder</string>
     <string name="rec_folder_summary">Tap to grant the folder where calls are saved</string>
+    <string name="setup_check_title">Setup check</string>
     <string name="settings_fragment_label">Settings</string>
     <string name="log_fragment_label">Sync Log</string>
 

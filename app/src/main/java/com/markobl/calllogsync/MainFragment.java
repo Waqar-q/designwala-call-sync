@@ -4,12 +4,18 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 
@@ -94,6 +100,42 @@ public class MainFragment extends Fragment implements View.OnClickListener {
             binding.syncLast.setVisibility(View.GONE);
             binding.syncNow.setVisibility(View.GONE);
         }
+        updateSetup();
+    }
+
+    private String mark(String label, boolean ok) {
+        return label + ": " + (ok ? "OK" : "MISSING");
+    }
+
+    private void updateSetup() {
+        if (getActivity() == null || binding == null) return;
+        android.content.Context c = getActivity();
+        boolean callPerm = ContextCompat.checkSelfPermission(c, android.Manifest.permission.READ_CALL_LOG)
+            == PackageManager.PERMISSION_GRANTED;
+        String audioPerm = Build.VERSION.SDK_INT >= 33
+            ? "android.permission.READ_MEDIA_AUDIO" : android.Manifest.permission.READ_EXTERNAL_STORAGE;
+        boolean audioOk = ContextCompat.checkSelfPermission(c, audioPerm) == PackageManager.PERMISSION_GRANTED;
+        String token = Config.load(c).recToken;
+        boolean tokenOk = token != null && !token.isEmpty();
+        String folder = RecordingSync.getTree(c);
+        boolean folderOk = folder != null && !folder.isEmpty();
+
+        boolean wifi = false;
+        try {
+            ConnectivityManager cm = (ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
+            Network n = cm.getActiveNetwork();
+            NetworkCapabilities nc = cm.getNetworkCapabilities(n);
+            wifi = nc != null && nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+        } catch (Exception ignored) {}
+
+        binding.setupCall.setText(mark("Call Logs permission", callPerm));
+        binding.setupAudio.setText(mark("Audio/Media permission", audioOk));
+        binding.setupToken.setText(mark("Upload token", tokenOk));
+        binding.setupFolder.setText(mark("Recording folder", folderOk));
+        binding.setupWifi.setText(mark("Office Wi-Fi", wifi));
+        long last = Config.getSharedPreferences(c).getLong("lastRecordingSync", 0);
+        binding.setupLast.setText(last == 0 ? "Last recording sync: never"
+            : "Last recording sync: " + new java.text.SimpleDateFormat("dd MMM, HH:mm", java.util.Locale.getDefault()).format(new java.util.Date(last)));
     }
 
     @Override

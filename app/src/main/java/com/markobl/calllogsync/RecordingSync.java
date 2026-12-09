@@ -126,7 +126,7 @@ public class RecordingSync {
                     InputStream in = null;
                     try { in = context.getContentResolver().openInputStream(uri); }
                     catch (Exception ex) { Log.e("DW_REC", "open: " + ex); }
-                    if (in != null && uploadStream(context, in, name, token)) sent++;
+                    if (in != null && uploadStream(context, in, name, token, modified)) sent++;
                     else allOk = false;
                 }
                 c.close();
@@ -161,20 +161,27 @@ public class RecordingSync {
             if (name == null) continue;
             if (!looksLikeRecording(f.getUri().toString(), name, modified, windows)) continue;
             try (InputStream in = context.getContentResolver().openInputStream(f.getUri())) {
-                if (in != null && uploadStream(context, in, name, token)) sent++;
+                if (in != null && uploadStream(context, in, name, token, modified)) sent++;
             } catch (Exception ex) { Log.e("DW_REC", "tree file: " + ex); }
         }
         return sent;
     }
 
-    private static boolean uploadStream(Context context, InputStream in, String name, String token) {
+    private static boolean uploadStream(Context context, InputStream in, String name,
+                                        String token, long modified) {
         HttpURLConnection conn = null;
         try {
-            String device = Config.load(context).deviceToken;
-            if (device == null || device.length() > 12) device = "device";
+            /* Stable identity: Device Name / Number, not the random token,
+               which changes when the app is reset or reinstalled. */
+            Config config = Config.load(context);
+            String device = config.deviceName;
+            if (device == null || device.isEmpty()) device = "device";
+            if (config.deviceNumber != null && !config.deviceNumber.isEmpty())
+                device = device + "_" + config.deviceNumber;
             String url = BuildConfig.RECORD_URL
                 + "?device=" + URLEncoder.encode(device, "UTF-8")
-                + "&name=" + URLEncoder.encode(name, "UTF-8");
+                + "&name=" + URLEncoder.encode(name, "UTF-8")
+                + "&mtime=" + modified;
             conn = (HttpURLConnection) new URL(url).openConnection();
             conn.setRequestMethod("POST");
             conn.setRequestProperty("x-record-token", token);
