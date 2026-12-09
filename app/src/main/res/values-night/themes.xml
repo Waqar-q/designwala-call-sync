@@ -14,5 +14,14 @@
         <item name="android:textColorPrimary">@android:color/white</item>
         <item name="android:textColorSecondary">@color/dw_gold</item>
         <item name="colorControlActivated">@color/dw_gold</item>
+        <item name="alertDialogTheme">@style/Theme.Designwala.Dialog</item>
+        <item name="materialAlertDialogTheme">@style/Theme.Designwala.Dialog</item>
+    </style>
+
+    <style name="Theme.Designwala.Dialog" parent="ThemeOverlay.MaterialComponents.Dialog.Alert">
+        <item name="colorPrimary">@color/dw_gold</item>
+        <item name="android:textColorPrimary">@android:color/white</item>
+        <item name="android:textColor">@android:color/white</item>
+        <item name="colorControlActivated">@color/dw_gold</item>
     </style>
 </resources>

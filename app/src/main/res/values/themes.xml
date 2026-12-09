@@ -15,6 +15,17 @@
         <item name="android:textColorSecondary">@color/dw_ink</item>
         <item name="colorControlActivated">@color/dw_gold</item>
         <item name="android:windowBackground">@color/dw_canvas</item>
+
+        <!-- Endpoint/settings dialog buttons: explicit dark text, never washed out -->
+        <item name="alertDialogTheme">@style/Theme.Designwala.Dialog</item>
+        <item name="materialAlertDialogTheme">@style/Theme.Designwala.Dialog</item>
+    </style>
+
+    <style name="Theme.Designwala.Dialog" parent="ThemeOverlay.MaterialComponents.Dialog.Alert">
+        <item name="colorPrimary">@color/dw_navy</item>
+        <item name="android:textColorPrimary">@color/dw_plum</item>
+        <item name="android:textColor">@color/dw_plum</item>
+        <item name="colorControlActivated">@color/dw_gold</item>
     </style>
 
     <style name="Theme.CallHistory.NoActionBar">

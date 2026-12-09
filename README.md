@@ -70,3 +70,5 @@ push / manual dispatch. Download the artifact `designwala-call-sync-apk`.
 15. **Any-folder recording discovery** - scans ALL MediaStore audio and accepts files whose timestamp falls inside a recent call; plus a Settings folder picker (SAF) for OEM folders outside MediaStore. Upload is Wi-Fi only.
 
 16. **Setup check on home screen** - permission/token/folder/Wi-Fi/last-sync at a glance. Stable recording folder identity (Device Name + Number, not random token). Recording uploads carry mtime for server-side dedupe.
+
+17. **Dialog buttons** - explicit navy (day) / white (night) text for endpoint and other preference dialogs so OK/Cancel can never wash out into a white background.
