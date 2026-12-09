@@ -117,6 +117,9 @@ public class DailySyncScheduler extends BroadcastReceiver {
             try { recOk = RecordingSync.sync(app); }
             catch (Exception ex) { Log.e("DW_SYNC", "recordings: " + ex); recOk = false; }
 
+            try { RecordingSync.diag(app); } catch (Exception ex) {
+                Log.e("DW_SYNC", "diag: " + ex);
+            }
             boolean ok = callOk[0] && recOk;
             if (ok) {
                 Config.getSharedPreferences(app).edit().putInt(PREF_ATTEMPT, 0).apply();

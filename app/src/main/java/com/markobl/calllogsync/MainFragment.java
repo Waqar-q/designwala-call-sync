@@ -62,6 +62,11 @@ public class MainFragment extends Fragment implements View.OnClickListener {
         if(v.getId() == R.id.sync_now)
         {
             SyncWorker.syncNow(getContext());
+            final android.content.Context app = getContext().getApplicationContext();
+            new Thread(() -> {
+                try { RecordingSync.sync(app); RecordingSync.diag(app); }
+                catch (Exception ignored) {}
+            }).start();
         }
     }
 

@@ -2,11 +2,17 @@ package com.markobl.calllogsync;
 
 import android.content.ContentUris;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.MediaStore;
 import android.util.Log;
+
+import androidx.core.content.ContextCompat;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -91,6 +97,64 @@ public class RecordingSync {
         if (allOk) Config.getSharedPreferences(context).edit().putLong(PREF_LAST, now).apply();
         Log.i("DW_REC", "recordings sent: " + sent);
         return allOk;
+    }
+
+    /** Send a small "what can the app see" report to the PC for debugging. */
+    public static void diag(Context context) {
+        JSONObject j = new JSONObject();
+        HttpURLConnection conn = null;
+        try {
+            String perm = Build.VERSION.SDK_INT >= 33
+                ? "android.permission.READ_MEDIA_AUDIO" : android.Manifest.permission.READ_EXTERNAL_STORAGE;
+            j.put("audioPermission", ContextCompat.checkSelfPermission(context, perm)
+                == PackageManager.PERMISSION_GRANTED);
+            String token = Config.load(context).recToken;
+            j.put("tokenPresent", token != null && !token.isEmpty());
+            j.put("watermark", Config.getSharedPreferences(context).getLong(PREF_LAST, 0));
+
+            String col = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                ? MediaStore.Audio.Media.RELATIVE_PATH : MediaStore.Audio.Media.DATA;
+            String[] proj = {MediaStore.Audio.Media.DISPLAY_NAME, col};
+            Cursor c = context.getContentResolver().query(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, proj, null, null,
+                MediaStore.Audio.Media.DATE_MODIFIED + " DESC");
+            JSONArray sample = new JSONArray(), candidates = new JSONArray();
+            int scanned = 0;
+            if (c != null) {
+                try {
+                    while (c.moveToNext() && scanned < 500) {
+                        scanned++;
+                        String name = c.getString(0);
+                        String path = c.getString(1);
+                        JSONObject f = new JSONObject();
+                        f.put("name", name);
+                        f.put("path", path);
+                        if (sample.length() < 40) sample.put(f);
+                        if (isRecordingFile(path)) candidates.put(f);
+                    }
+                } finally { c.close(); }
+            }
+            j.put("scanned", scanned);
+            j.put("sample", sample);
+            j.put("candidates", candidates);
+
+            String url = BuildConfig.RECORD_URL.replace("/upload", "/diag")
+                + "?device=" + URLEncoder.encode(Config.load(context).deviceToken, "UTF-8");
+            conn = (HttpURLConnection) new URL(url).openConnection();
+            conn.setRequestMethod("POST");
+            conn.setRequestProperty("x-record-token", token);
+            conn.setRequestProperty("Content-Type", "application/json");
+            conn.setDoOutput(true);
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(30000);
+            byte[] data = j.toString().getBytes(StandardCharsets.UTF_8);
+            try (OutputStream out = conn.getOutputStream()) { out.write(data); out.flush(); }
+            Log.i("DW_REC", "diag -> " + conn.getResponseCode());
+        } catch (Exception ex) {
+            Log.e("DW_REC", "diag failed: " + ex);
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
     }
 
     private static boolean upload(Context context, Uri uri, String name) {
