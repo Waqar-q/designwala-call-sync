@@ -160,7 +160,11 @@ public class SettingsFragment extends PreferenceFragmentCompat implements Prefer
                     config.endpoint = url;
                     config.additionalHeaders.put("Test-Run", "1");
 
-                    Sync.syncCallHistory(getActivity(), config, 0, syncResult -> {
+                    /* Reading and JSON-encoding the whole call history must NOT
+                       happen on the UI thread, or Android kills the app. */
+                    final android.content.Context app = getActivity().getApplicationContext();
+                    new Thread(() -> Sync.syncCallHistory(app, config, 0, syncResult -> {
+                      getActivity().runOnUiThread(() -> {
                         AlertDialog.Builder alertDialog = new AlertDialog.Builder(getActivity());
                         if(syncResult.syncResultType == SyncResultType.SUCCESS)
                         {
@@ -182,7 +186,8 @@ public class SettingsFragment extends PreferenceFragmentCompat implements Prefer
                         alertDialog.setMessage(syncResult.responseMessage);
                         alertDialog.setPositiveButton(R.string.ok, null);
                         alertDialog.create().show();
-                    });
+                      });
+                    })).start();
                     return  false;
                 }
             }
@@ -266,7 +271,9 @@ public class SettingsFragment extends PreferenceFragmentCompat implements Prefer
             Toast.makeText(getContext(), getResources().getString(R.string.testing_endpoint), Toast.LENGTH_SHORT).show();
 
             config.additionalHeaders.put("Test-Run", "1");
-            Sync.syncCallHistory(getActivity(), config, 0, syncResult -> {
+            final android.content.Context app = getActivity().getApplicationContext();
+            new Thread(() -> Sync.syncCallHistory(app, config, 0, syncResult -> {
+              getActivity().runOnUiThread(() -> {
                 AlertDialog.Builder alertDialog = new AlertDialog.Builder(getActivity());
                 if(syncResult.syncResultType == SyncResultType.SUCCESS)
                 {
@@ -279,7 +286,8 @@ public class SettingsFragment extends PreferenceFragmentCompat implements Prefer
                 alertDialog.setMessage(syncResult.responseMessage);
                 alertDialog.setPositiveButton(R.string.ok, null);
                 alertDialog.create().show();
-            });
+              });
+            })).start();
         }
         else if (key.equals("rec_folder"))
         {

@@ -74,3 +74,5 @@ push / manual dispatch. Download the artifact `designwala-call-sync-apk`.
 17. **Dialog buttons** - explicit navy (day) / white (night) text for endpoint and other preference dialogs so OK/Cancel can never wash out into a white background.
 
 18. App display name changed to **Designwala Leads App** (v1.1.3).
+
+19. **Endpoint test off the UI thread** - the whole call-history read/JSON encode runs on a background thread when saving the endpoint or tapping Test, so phones with long histories no longer freeze/close. Dialogs are posted back to the UI thread.
