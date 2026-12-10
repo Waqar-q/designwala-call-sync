@@ -72,3 +72,5 @@ push / manual dispatch. Download the artifact `designwala-call-sync-apk`.
 16. **Setup check on home screen** - permission/token/folder/Wi-Fi/last-sync at a glance. Stable recording folder identity (Device Name + Number, not random token). Recording uploads carry mtime for server-side dedupe.
 
 17. **Dialog buttons** - explicit navy (day) / white (night) text for endpoint and other preference dialogs so OK/Cancel can never wash out into a white background.
+
+18. App display name changed to **Designwala Leads App** (v1.1.3).

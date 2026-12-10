@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Designwala Call Sync</string>
+    <string name="app_name">Designwala Leads App</string>
     <string name="action_settings">Settings</string>
     <string name="action_log">Sync Log</string>
     <string name="action_about">About</string>
@@ -8,7 +8,7 @@
     <string name="sync_info">Go to settings, setup an remote endpoint for the call log and enable sync.</string>
     <string name="sync_button">Sync NOW</string>
 
-    <string name="main_fragment_label">Designwala Call Sync</string>
+    <string name="main_fragment_label">Designwala Leads App</string>
     <string name="app_subtitle">by Tech Cluster · Indore</string>
     <string name="next_sync">Next auto sync: 11:15 every day (fixed)</string>
     <string name="sim_title">SIM for call logs</string>
