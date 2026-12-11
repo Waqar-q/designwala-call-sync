@@ -372,7 +372,7 @@ public class RecordingSync {
             j.put("tokenPresent", token != null && !token.isEmpty());
             j.put("onWifi", onWifi(context));
             j.put("treeUri", getTree(context));
-            j.put("device", deviceId());
+            j.put("device", deviceId(context));
             try {
                 Cursor cc = context.getContentResolver().query(CallLog.Calls.CONTENT_URI,
                     new String[]{"_id"}, null, null, null);
@@ -406,7 +406,7 @@ public class RecordingSync {
             j.put("candidates", candidates);
 
             String url = BuildConfig.RECORD_URL.replace("/upload", "/diag")
-                + "?device=" + URLEncoder.encode(deviceId(), "UTF-8");
+                + "?device=" + URLEncoder.encode(deviceId(context), "UTF-8");
             conn = (HttpURLConnection) new URL(url).openConnection();
             conn.setRequestMethod("POST");
             conn.setRequestProperty("x-record-token", token);
