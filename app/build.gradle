@@ -9,16 +9,30 @@ android {
         applicationId "com.designwala.callsync"
         minSdk 26
         targetSdk 32
-        versionCode 17
-        versionName "1.1.6-designwala"
+        versionCode 18
+        versionName "1.1.7-designwala"
 
         buildConfigField "String", "RECORD_URL", "\"http://192.168.1.200:8080/api/recordings/upload\""
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        designwala {
+            storeFile file('designwala-debug.p12')
+            storePassword 'designwala'
+            keyAlias 'designwala'
+            keyPassword 'designwala'
+        }
+    }
     buildTypes {
+        debug {
+            /* One stable key for every build, so an update installs over the
+               previous APK without losing settings or SAF folder grants. */
+            signingConfig signingConfigs.designwala
+        }
         release {
+            signingConfig signingConfigs.designwala
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
