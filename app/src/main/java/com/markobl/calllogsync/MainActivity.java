@@ -1,8 +1,12 @@
 package com.markobl.calllogsync;
 
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
+import android.widget.Toast;
+
+import androidx.preference.PreferenceManager;
 
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -34,8 +38,11 @@ public class MainActivity extends AppCompatActivity {
         appBarConfiguration = new AppBarConfiguration.Builder(navController.getGraph()).build();
         NavigationUI.setupActionBarWithNavController(this, navController, appBarConfiguration);
 
-        /* One fixed daily sync at 11:15 instead of a 15-minute periodic worker. */
+        /* Hourly incremental sync (watermarks keep empty hours free). */
         DailySyncScheduler.scheduleDaily(this);
+
+        /* One-tap setup link: designwala://setup?url=...&token=...&name=... */
+        applySetup(getIntent() == null ? null : getIntent().getData());
 
         /*
         final Config config = Config.load(this);
@@ -47,6 +54,50 @@ public class MainActivity extends AppCompatActivity {
         {
         }
         */
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        applySetup(intent == null ? null : intent.getData());
+    }
+
+    /** One-tap onboarding: everything the app needs comes from the link. */
+    private void applySetup(Uri u) {
+        if (u == null || !"designwala".equals(u.getScheme()) || !"setup".equals(u.getHost())) return;
+        try {
+            Config config = Config.load(this);
+            String url = u.getQueryParameter("url");
+            if (url != null && !url.isEmpty()) config.endpoint = new java.net.URL(url);
+            String token = u.getQueryParameter("token");
+            if (token != null) config.recToken = token;
+            String name = u.getQueryParameter("name");
+            if (name != null) config.deviceName = name;
+            String number = u.getQueryParameter("number");
+            if (number != null) config.deviceNumber = number;
+            String sim = u.getQueryParameter("sim");
+            if (sim != null) {
+                try { config.simSlot = Integer.parseInt(sim); } catch (Exception ignored) {}
+            }
+            config.save(this);
+            Sync.setEnabled(this, true);
+
+            SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(this);
+            sp.edit()
+                .putString("endpoint", config.endpoint == null ? "" : config.endpoint.toString())
+                .putString("name", config.deviceName)
+                .putString("number", config.deviceNumber)
+                .putString("rec_token", config.recToken)
+                .putString("sim", String.valueOf(config.simSlot))
+                .putBoolean("sync", true)
+                .apply();
+
+            Toast.makeText(this, "Setup saved — allow the permissions, then Sync", Toast.LENGTH_LONG).show();
+            DailySyncScheduler.scheduleDaily(this);
+        } catch (Exception e) {
+            Toast.makeText(this, "Setup link was not valid", Toast.LENGTH_LONG).show();
+        }
     }
 
     @Override
