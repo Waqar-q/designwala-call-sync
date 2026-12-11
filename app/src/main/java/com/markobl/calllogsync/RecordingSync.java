@@ -61,6 +61,16 @@ public class RecordingSync {
         Config.getSharedPreferences(context).edit().putString(PREF_TREE, uri).apply();
     }
 
+    /** Stable identity used for the PC folder and the diag report. */
+    static String deviceId(Context context) {
+        Config config = Config.load(context);
+        String device = config.deviceName == null || config.deviceName.isEmpty()
+            ? "device" : config.deviceName;
+        if (config.deviceNumber != null && !config.deviceNumber.isEmpty())
+            device = device + "_" + config.deviceNumber;
+        return device;
+    }
+
     private static boolean onWifi(Context context) {
         try {
             ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
@@ -272,12 +282,7 @@ public class RecordingSync {
         }
 
         String deviceId() {
-            Config config = Config.load(context);
-            String device = config.deviceName == null || config.deviceName.isEmpty()
-                ? "device" : config.deviceName;
-            if (config.deviceNumber != null && !config.deviceNumber.isEmpty())
-                device = device + "_" + config.deviceNumber;
-            return device;
+            return RecordingSync.deviceId(context);
         }
 
         /** Folder-picker file: size is read only after the done-key check. */
