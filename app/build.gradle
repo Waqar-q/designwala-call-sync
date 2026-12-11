@@ -9,8 +9,8 @@ android {
         applicationId "com.designwala.callsync"
         minSdk 26
         targetSdk 32
-        versionCode 22
-        versionName "1.2.1-designwala"
+        versionCode 23
+        versionName "1.2.2-designwala"
 
         buildConfigField "String", "RECORD_URL", "\"http://192.168.1.200:8080/api/recordings/upload\""
 

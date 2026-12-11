@@ -171,20 +171,17 @@ public class RecordingSync {
         DocumentFile[] files = dir.listFiles();
         if (depth == 0) Log.i("DW_REC", "tree files=" + (files == null ? -1 : files.length));
         if (files == null) return;
-        /* Newest first: a large backlog must never delay today's recording. */
-        java.util.Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        /* Newest first by filename (Vivo names carry the date). Calling
+           lastModified() on 1500 provider entries is far too slow. */
+        java.util.Arrays.sort(files, (a, b) -> String.valueOf(b.getName()).compareTo(String.valueOf(a.getName())));
         for (DocumentFile f : files) {
             if (pass.stop) return;
             if (f.isDirectory()) { scanTree(context, f, last, windows, pass, depth + 1); continue; }
-            /* No time watermark here: the granted folder is the source of truth
-               for recordings, and the done-key set prevents re-uploads. */
-            long modified = f.lastModified();
             String name = f.getName();
             if (name == null) continue;
-            if (!looksLikeRecording(f.getUri().toString(), name, modified, windows)) continue;
-            try (InputStream in = context.getContentResolver().openInputStream(f.getUri())) {
-                pass.tryFile(in, name, modified, f.length());
-            } catch (Exception ex) { Log.e("DW_REC", "tree file: " + ex); }
+            /* No time watermark or per-file provider calls here: the done-key
+               set prevents re-uploads and size is read only for new files. */
+            pass.tryDocument(f, name);
         }
     }
 
@@ -204,15 +201,39 @@ public class RecordingSync {
             this.done = done;
         }
 
-        void tryFile(InputStream in, String name, long modified, long size) {
-            if (stop) return;
-            if (size <= 0 || in == null) { Log.i("DW_REC", "skip empty: " + name); return; }
+        String deviceId() {
             Config config = Config.load(context);
             String device = config.deviceName == null || config.deviceName.isEmpty()
                 ? "device" : config.deviceName;
             if (config.deviceNumber != null && !config.deviceNumber.isEmpty())
                 device = device + "_" + config.deviceNumber;
-            String key = device + "|" + name + "|" + modified;
+            return device;
+        }
+
+        /** Folder-picker file: size is read only after the done-key check. */
+        void tryDocument(DocumentFile f, String name) {
+            if (stop) return;
+            String device = deviceId();
+            String key = device + "|" + name;
+            if (done.contains(key)) return;
+            if (sent >= MAX_PER_RUN) { hitLimit = true; stop = true; return; }
+            long size;
+            try { size = f.length(); } catch (Exception ex) { size = -1; }
+            if (size == 0) { done.add(key); Log.i("DW_REC", "skip empty: " + name); return; }
+            try (InputStream in = context.getContentResolver().openInputStream(f.getUri())) {
+                if (in == null) return;
+                int code = upload(in, name, 0, device);
+                if (code == 200) { sent++; done.add(key); }
+                else if (code == 401) { authFailed = true; allOk = false; stop = true; }
+                else { allOk = false; stop = true; }
+            } catch (Exception ex) { Log.e("DW_REC", "tree file: " + ex); }
+        }
+
+        void tryFile(InputStream in, String name, long modified, long size) {
+            if (stop) return;
+            if (size <= 0 || in == null) { Log.i("DW_REC", "skip empty: " + name); return; }
+            String device = deviceId();
+            String key = device + "|" + name;
             if (done.contains(key)) return;
             if (sent >= MAX_PER_RUN) { hitLimit = true; stop = true; return; }
             int code = upload(in, name, modified, device);
