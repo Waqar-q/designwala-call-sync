@@ -11,6 +11,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.CallLog;
 import android.provider.MediaStore;
+import android.telephony.SubscriptionInfo;
+import android.telephony.SubscriptionManager;
 import android.util.Log;
 
 import androidx.core.content.ContextCompat;
@@ -88,6 +90,65 @@ public class RecordingSync {
         return out;
     }
 
+    /** Current subscription-id -> physical slot map (needs READ_PHONE_STATE). */
+    private static java.util.Map<String, Integer> simSlots(Context context) {
+        java.util.Map<String, Integer> out = new java.util.HashMap<>();
+        try {
+            SubscriptionManager sm = SubscriptionManager.from(context);
+            java.util.List<SubscriptionInfo> infos = sm.getActiveSubscriptionInfoList();
+            if (infos != null) for (SubscriptionInfo i : infos)
+                out.put(String.valueOf(i.getSubscriptionId()), i.getSimSlotIndex());
+        } catch (Exception ex) { Log.e("DW_REC", "sim slots: " + ex); }
+        return out;
+    }
+
+    /** Call windows for ONE SIM slot only; null means no SIM filter. */
+    private static List<long[]> officeWindows(Context context, int slot) {
+        if (slot < 0) return null;
+        java.util.Map<String, Integer> slots = simSlots(context);
+        List<long[]> out = new ArrayList<>();
+        try {
+            String[] proj = {CallLog.Calls.DATE, CallLog.Calls.DURATION, "subscription_id"};
+            Cursor c = context.getContentResolver().query(CallLog.Calls.CONTENT_URI, proj,
+                null, null, CallLog.Calls.DATE + " DESC");
+            if (c == null) return out;
+            int n = 0;
+            while (c.moveToNext() && n < 5000) {
+                n++;
+                Integer s = slots.get(String.valueOf(c.getLong(2)));
+                if (s == null || s != slot) continue;
+                long start = c.getLong(0), dur = c.getLong(1);
+                out.add(new long[]{start - 600000L, start + dur * 1000L + 600000L});
+            }
+            c.close();
+        } catch (Exception ex) { Log.e("DW_REC", "office windows: " + ex); }
+        return out;
+    }
+
+    /** Recording time from the filename (Vivo names carry date+time). */
+    private static long fileTime(String name, long modified) {
+        if (name != null) {
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(\\d{4})-(\\d{2})-(\\d{2})[ _T](\\d{2})[-:](\\d{2})[-:](\\d{2})")
+                .matcher(name);
+            if (m.find()) {
+                java.util.Calendar cal = java.util.Calendar.getInstance();
+                cal.set(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)) - 1,
+                    Integer.parseInt(m.group(3)), Integer.parseInt(m.group(4)),
+                    Integer.parseInt(m.group(5)), Integer.parseInt(m.group(6)));
+                cal.set(java.util.Calendar.MILLISECOND, 0);
+                return cal.getTimeInMillis();
+            }
+        }
+        return modified;
+    }
+
+    private static boolean inWindows(List<long[]> windows, long t) {
+        if (windows == null) return true;
+        for (long[] w : windows) if (t >= w[0] && t <= w[1]) return true;
+        return false;
+    }
+
     private static boolean looksLikeRecording(String path, String name, long modified,
                                               List<long[]> windows) {
         String s = ((path == null ? "" : path) + " " + (name == null ? "" : name)).toLowerCase();
@@ -107,7 +168,12 @@ public class RecordingSync {
             long now = System.currentTimeMillis();
             Set<String> done = new HashSet<>(Config.getSharedPreferences(context)
                 .getStringSet(PREF_DONE, new HashSet<String>()));
-            Pass pass = new Pass(context, token, done);
+            /* SIM choice from Settings: when set, only recordings that line up
+               with a call on that SIM are uploaded. Personal-SIM recordings are
+               never touched. */
+            int simSlot = Config.load(context).simSlot;
+            List<long[]> office = officeWindows(context, simSlot);
+            Pass pass = new Pass(context, token, done, office);
             List<long[]> windows = callWindows(context);
 
             /* 1. All audio in MediaStore, any folder. */
@@ -158,7 +224,8 @@ public class RecordingSync {
             Config.getSharedPreferences(context).edit()
                 .putStringSet(PREF_DONE, new HashSet<>(done)).apply();
             Log.i("DW_REC", "sent=" + pass.sent + " ok=" + pass.allOk
-                + " limit=" + pass.hitLimit + " auth=" + pass.authFailed);
+                + " limit=" + pass.hitLimit + " auth=" + pass.authFailed
+                + " simSkipped=" + pass.simSkipped + " simFilter=" + (office != null));
             return pass.allOk;
         } finally {
             RUNNING.set(false);
@@ -189,16 +256,19 @@ public class RecordingSync {
         final Context context;
         final String token;
         final Set<String> done;
+        final List<long[]> office;
         int sent = 0;
+        int simSkipped = 0;
         boolean allOk = true;
         boolean hitLimit = false;
         boolean authFailed = false;
         boolean stop = false;
 
-        Pass(Context context, String token, Set<String> done) {
+        Pass(Context context, String token, Set<String> done, List<long[]> office) {
             this.context = context;
             this.token = token;
             this.done = done;
+            this.office = office;
         }
 
         String deviceId() {
@@ -216,6 +286,7 @@ public class RecordingSync {
             String device = deviceId();
             String key = device + "|" + name;
             if (done.contains(key)) return;
+            if (!inWindows(office, fileTime(name, f.lastModified()))) { simSkipped++; return; }
             if (sent >= MAX_PER_RUN) { hitLimit = true; stop = true; return; }
             long size;
             try { size = f.length(); } catch (Exception ex) { size = -1; }
@@ -235,6 +306,7 @@ public class RecordingSync {
             String device = deviceId();
             String key = device + "|" + name;
             if (done.contains(key)) return;
+            if (!inWindows(office, fileTime(name, modified))) { simSkipped++; return; }
             if (sent >= MAX_PER_RUN) { hitLimit = true; stop = true; return; }
             int code = upload(in, name, modified, device);
             if (code == 200) {

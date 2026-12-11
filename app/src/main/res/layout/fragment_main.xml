@@ -183,6 +183,13 @@
             android:textSize="13sp" />
 
         <TextView
+            android:id="@+id/setup_sim"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/dw_plum"
+            android:textSize="13sp" />
+
+        <TextView
             android:id="@+id/setup_token"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

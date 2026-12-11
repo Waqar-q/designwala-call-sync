@@ -135,6 +135,9 @@ public class MainFragment extends Fragment implements View.OnClickListener {
 
         binding.setupCall.setText(mark("Call Logs permission", callPerm));
         binding.setupAudio.setText(mark("Audio/Media permission", audioOk));
+        boolean simOk = ContextCompat.checkSelfPermission(c, android.Manifest.permission.READ_PHONE_STATE)
+            == PackageManager.PERMISSION_GRANTED;
+        binding.setupSim.setText(mark("SIM info permission", simOk));
         binding.setupToken.setText(mark("Upload token", tokenOk));
         binding.setupFolder.setText(mark("Recording folder", folderOk));
         binding.setupWifi.setText(mark("Office Wi-Fi", wifi));

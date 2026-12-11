@@ -99,6 +99,10 @@ public class SettingsFragment extends PreferenceFragmentCompat implements Prefer
         if (ContextCompat.checkSelfPermission(getActivity(), audioPerm) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(getActivity(), new String[]{audioPerm}, 1);
         }
+        /* Needed to map subscription ids to SIM slots for the privacy filter. */
+        if (ContextCompat.checkSelfPermission(getActivity(), Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(getActivity(), new String[]{Manifest.permission.READ_PHONE_STATE}, 3);
+        }
 
         Activity activity = getActivity();
         PowerManager powerManager = (PowerManager) activity.getSystemService(Activity.POWER_SERVICE);

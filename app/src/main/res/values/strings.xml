@@ -11,8 +11,8 @@
     <string name="main_fragment_label">Designwala Leads App</string>
     <string name="app_subtitle">by Tech Cluster · Indore</string>
     <string name="next_sync">Next auto sync: every hour at :15 (incremental)</string>
-    <string name="sim_title">SIM for call logs</string>
-    <string name="sim_summary">Choose which SIM to send</string>
+    <string name="sim_title">SIM for calls &amp; recordings</string>
+    <string name="sim_summary">Only calls/recordings from this SIM are sent</string>
     <string name="advanced_header">Advanced (optional)</string>
     <string name="endpoint_summary">Web app URL from your admin</string>
     <string name="sync_summary">Runs every hour at :15, only new items</string>
