@@ -169,13 +169,14 @@ public class RecordingSync {
                                  List<long[]> windows, Pass pass, int depth) {
         if (depth > 4 || pass.stop) return;
         DocumentFile[] files = dir.listFiles();
+        if (depth == 0) Log.i("DW_REC", "tree files=" + (files == null ? -1 : files.length));
+        if (files == null) return;
         for (DocumentFile f : files) {
             if (pass.stop) return;
             if (f.isDirectory()) { scanTree(context, f, last, windows, pass, depth + 1); continue; }
-            /* Some document providers report 0 for lastModified. Treat that
-               as unknown instead of "older than the watermark". */
+            /* No time watermark here: the granted folder is the source of truth
+               for recordings, and the done-key set prevents re-uploads. */
             long modified = f.lastModified();
-            if (modified > 0 && modified <= last) continue;
             String name = f.getName();
             if (name == null) continue;
             if (!looksLikeRecording(f.getUri().toString(), name, modified, windows)) continue;
