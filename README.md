@@ -82,3 +82,5 @@ push / manual dispatch. Download the artifact `designwala-call-sync-apk`.
 21. **Hourly incremental sync + edge cases** - alarm now hourly at :15 (watermarks make no-op runs cheap). One uploader at a time, max 40 files/pass, 401 stops the pass at once, zero-byte files skipped, uploaded files remembered, only Wi-Fi.
 
 22. **Stable signing key** - pp/designwala-debug.p12 (committed) signs every build, so updates install over the previous APK and keep settings + SAF folder grants.
+
+23. **SAF mtime=0 fix** - files whose provider reports no modified time are no longer skipped when the watermark is 0 (v1.1.8).

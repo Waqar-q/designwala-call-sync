@@ -172,8 +172,10 @@ public class RecordingSync {
         for (DocumentFile f : files) {
             if (pass.stop) return;
             if (f.isDirectory()) { scanTree(context, f, last, windows, pass, depth + 1); continue; }
+            /* Some document providers report 0 for lastModified. Treat that
+               as unknown instead of "older than the watermark". */
             long modified = f.lastModified();
-            if (modified <= last) continue;
+            if (modified > 0 && modified <= last) continue;
             String name = f.getName();
             if (name == null) continue;
             if (!looksLikeRecording(f.getUri().toString(), name, modified, windows)) continue;
