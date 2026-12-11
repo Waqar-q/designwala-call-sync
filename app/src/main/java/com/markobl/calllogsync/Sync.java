@@ -31,6 +31,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 public class Sync {
 
@@ -201,7 +202,10 @@ public class Sync {
                         endpoint = endpoint.substring(0, endpoint.length() - 1);
                     if (config.simSlot >= 0)
                         endpoint += (endpoint.contains("?") ? "&" : "?") + "sim=" + config.simSlot;
-                    endpoint += (endpoint.contains("?") ? "&" : "?") + "sig=" + sig;
+                    /* Unique batch id: a retry after a lost response returns the
+                       first ack instead of writing the same rows twice. */
+                    endpoint += (endpoint.contains("?") ? "&" : "?") + "batch=" + UUID.randomUUID();
+                    endpoint += "&sig=" + sig;
                     URL url = new URL(endpoint);
 
                     HttpURLConnection connection = (HttpURLConnection) url.openConnection();

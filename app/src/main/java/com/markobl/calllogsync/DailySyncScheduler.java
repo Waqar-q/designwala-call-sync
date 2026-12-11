@@ -88,15 +88,19 @@ public class DailySyncScheduler extends BroadcastReceiver {
         final int thisAttempt = attempt;
         new Thread(() -> {
             final boolean[] callOk = {false};
+            final boolean[] catchUp = {false};
             try {
                 Config config = Config.load(app);
                 if (config.endpoint == null) { callOk[0] = false; }
                 else {
                     long lastId = Config.getLastCallLogId(app);
                     callOk[0] = true;
+                    /* Cheap no-op check: nothing new on the phone, no network. */
+                    long deviceMax = Sync.getLastCallLogId(app);
+                    boolean moreLeft = deviceMax > lastId;
                     /* Chunked: 2000 rows per request, up to 80 batches per run
                        (a 113k backlog finishes in two runs, not one giant post). */
-                    for (int batch = 0; batch < 80; batch++) {
+                    for (int batch = 0; batch < 80 && moreLeft; batch++) {
                         final CountDownLatch latch = new CountDownLatch(1);
                         final boolean[] ok = {false};
                         final boolean[] more = {false};
@@ -120,6 +124,9 @@ public class DailySyncScheduler extends BroadcastReceiver {
                         lastId = nextId[0];
                         if (!more[0]) break;
                     }
+                    /* More than 160k rows? Finish the backlog in 5 minutes
+                       instead of waiting for the next hour. */
+                    catchUp[0] = moreLeft;
                 }
             } catch (Exception ex) {
                 Log.e("DW_SYNC", "call logs: " + ex);
@@ -133,7 +140,10 @@ public class DailySyncScheduler extends BroadcastReceiver {
                 Log.e("DW_SYNC", "diag: " + ex);
             }
             boolean ok = callOk[0] && recOk;
-            if (ok) {
+            if (ok && catchUp[0]) {
+                schedule(app, System.currentTimeMillis() + 5 * 60 * 1000L, true);
+                Log.i("DW_SYNC", "backlog remains - catch-up in 5 min");
+            } else if (ok) {
                 Config.getSharedPreferences(app).edit().putInt(PREF_ATTEMPT, 0).apply();
                 scheduleDaily(app);
             } else if (thisAttempt < MAX_RETRIES) {
