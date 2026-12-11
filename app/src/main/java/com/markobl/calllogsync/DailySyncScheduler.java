@@ -24,26 +24,25 @@ public class DailySyncScheduler extends BroadcastReceiver {
 
     public static final String ACTION = "com.designwala.callsync.DAILY_SYNC";
     public static final String EXTRA_RETRY = "retry";
-    private static final int HOUR = 11;
-    private static final int MINUTE = 15;
     private static final int DAILY_CODE = 100;
     private static final int RETRY_CODE = 101;
     private static final int RETRY_INTERVAL_MIN = 15;
     private static final int MAX_RETRIES = 24;   // 6 hours of retries
     private static final String PREF_ATTEMPT = "syncRetryAttempt";
 
+    /* Hourly at :15. Watermarks make each pass incremental, so an hour with
+       no new calls/files returns almost immediately (no battery cost). */
     public static void scheduleDaily(Context context) {
-        schedule(context, dailyTime(), false);
+        schedule(context, nextHour(), false);
     }
 
-    private static long dailyTime() {
+    private static long nextHour() {
         Calendar c = Calendar.getInstance();
-        c.set(Calendar.HOUR_OF_DAY, HOUR);
-        c.set(Calendar.MINUTE, MINUTE);
+        c.set(Calendar.MINUTE, 15);
         c.set(Calendar.SECOND, 0);
         c.set(Calendar.MILLISECOND, 0);
         if (c.getTimeInMillis() <= System.currentTimeMillis())
-            c.add(Calendar.DAY_OF_YEAR, 1);
+            c.add(Calendar.HOUR_OF_DAY, 1);
         return c.getTimeInMillis();
     }
 

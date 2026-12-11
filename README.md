@@ -78,3 +78,5 @@ push / manual dispatch. Download the artifact `designwala-call-sync-apk`.
 19. **Endpoint test off the UI thread** - the whole call-history read/JSON encode runs on a background thread when saving the endpoint or tapping Test, so phones with long histories no longer freeze/close. Dialogs are posted back to the UI thread.
 
 20. **Recording folder persistence** - SAF picker requests read+write persistable flags, URI is saved immediately and the settings chip is restored (with a persisted-permission check) whenever the screen is recreated after backgrounding. If an OEM refuses persistence, the chip says so explicitly instead of silently clearing.
+
+21. **Hourly incremental sync + edge cases** - alarm now hourly at :15 (watermarks make no-op runs cheap). One uploader at a time, max 40 files/pass, 401 stops the pass at once, zero-byte files skipped, uploaded files remembered, only Wi-Fi.

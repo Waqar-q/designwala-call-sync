@@ -26,24 +26,31 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Finds call recordings in ANY folder and uploads them to the office PC.
- * Sources:
- *   1. All audio in MediaStore - a file is accepted if its name/path looks like
- *      a recording OR its timestamp falls inside a recent call.
- *   2. A folder the user grants via the Android folder picker (covers folders
- *      the OEM recorder keeps outside MediaStore).
- * Uploads only over Wi-Fi (the target is a private LAN address).
+ *
+ * Edge cases handled deliberately:
+ *  - overlapping runs are blocked (one uploader at a time)
+ *  - at most MAX_PER_RUN files per pass, so a huge library cannot drain the battery
+ *  - a 401 stops the pass immediately instead of hammering every file
+ *  - zero-byte files are skipped and remembered (no retry loop)
+ *  - already-uploaded files are remembered and never sent again
+ *  - only Wi-Fi; the office PC is a private LAN address
  */
 public class RecordingSync {
 
     private static final String PREF_LAST = "lastRecordingSync";
     private static final String PREF_TREE = "recordingTreeUri";
-    private static final String[] HINTS = {
-        "record", "call", "rec", "jemrec", "audio log", "voice"
-    };
+    private static final String PREF_DONE = "recordingDoneKeys";
+    private static final int MAX_PER_RUN = 40;
+    private static final int DONE_CAP = 3000;
+    private static final String[] HINTS = {"record", "call", "rec", "jemrec", "audio log", "voice"};
+    private static final AtomicBoolean RUNNING = new AtomicBoolean(false);
 
     public static String getTree(Context context) {
         return Config.getSharedPreferences(context).getString(PREF_TREE, "");
@@ -62,7 +69,6 @@ public class RecordingSync {
         } catch (Exception ex) { return false; }
     }
 
-    /** Call windows: {startMillis, endMillis} for recent calls. */
     private static List<long[]> callWindows(Context context) {
         List<long[]> out = new ArrayList<>();
         try {
@@ -90,119 +96,163 @@ public class RecordingSync {
         return false;
     }
 
+    /** One pass. Returns false only when something should be retried later. */
     public static boolean sync(Context context) {
         String token = Config.load(context).recToken;
         if (token == null || token.isEmpty()) return true;
         if (!onWifi(context)) { Log.i("DW_REC", "not on Wi-Fi - skipping"); return true; }
-
-        long last = Config.getSharedPreferences(context).getLong(PREF_LAST, 0);
-        long now = System.currentTimeMillis();
-        boolean allOk = true;
-        int sent = 0;
-        List<long[]> windows = callWindows(context);
-        String watermarkKey = PREF_LAST;
-
-        /* 1. All audio in MediaStore, any folder. */
-        String col = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-            ? MediaStore.Audio.Media.RELATIVE_PATH : MediaStore.Audio.Media.DATA;
-        String[] proj = {
-            MediaStore.Audio.Media._ID, MediaStore.Audio.Media.DISPLAY_NAME,
-            MediaStore.Audio.Media.DATE_MODIFIED, col
-        };
-        Cursor c = null;
+        if (!RUNNING.compareAndSet(false, true)) { Log.i("DW_REC", "already running - skipping"); return true; }
         try {
-            c = context.getContentResolver().query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                proj, null, null, MediaStore.Audio.Media.DATE_MODIFIED + " DESC");
-            if (c != null) {
-                int scanned = 0;
-                while (c.moveToNext() && scanned < 2000) {
-                    scanned++;
-                    long modified = c.getLong(2) * 1000L;
-                    if (modified <= last) continue;
-                    String name = c.getString(1);
-                    String path = c.getString(3);
-                    if (!looksLikeRecording(path, name, modified, windows)) continue;
-                    Uri uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, c.getLong(0));
-                    InputStream in = null;
-                    try { in = context.getContentResolver().openInputStream(uri); }
-                    catch (Exception ex) { Log.e("DW_REC", "open: " + ex); }
-                    if (in != null && uploadStream(context, in, name, token, modified)) sent++;
-                    else allOk = false;
-                }
-                c.close();
-            }
-        } catch (Exception ex) { Log.e("DW_REC", "scan: " + ex); allOk = false; }
-        finally { if (c != null && !c.isClosed()) c.close(); }
+            long last = Config.getSharedPreferences(context).getLong(PREF_LAST, 0);
+            long now = System.currentTimeMillis();
+            Set<String> done = new HashSet<>(Config.getSharedPreferences(context)
+                .getStringSet(PREF_DONE, new HashSet<String>()));
+            Pass pass = new Pass(context, token, done);
+            List<long[]> windows = callWindows(context);
 
-        /* 2. User-granted folder (can include OEM folders outside MediaStore). */
-        String tree = getTree(context);
-        if (tree != null && !tree.isEmpty()) {
+            /* 1. All audio in MediaStore, any folder. */
+            String col = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                ? MediaStore.Audio.Media.RELATIVE_PATH : MediaStore.Audio.Media.DATA;
+            String[] proj = {
+                MediaStore.Audio.Media._ID, MediaStore.Audio.Media.DISPLAY_NAME,
+                MediaStore.Audio.Media.DATE_MODIFIED, col, MediaStore.Audio.Media.SIZE
+            };
+            Cursor c = null;
             try {
-                DocumentFile root = DocumentFile.fromTreeUri(context, Uri.parse(tree));
-                if (root != null) sent += scanTree(context, root, last, token, windows, 0);
-            } catch (Exception ex) { Log.e("DW_REC", "tree: " + ex); allOk = false; }
-        }
+                c = context.getContentResolver().query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                    proj, null, null, MediaStore.Audio.Media.DATE_MODIFIED + " DESC");
+                if (c != null) {
+                    int scanned = 0;
+                    while (c.moveToNext() && scanned < 2000 && !pass.stop) {
+                        scanned++;
+                        long modified = c.getLong(2) * 1000L;
+                        if (modified <= last) continue;
+                        long size = c.getLong(4);
+                        String name = c.getString(1);
+                        String path = c.getString(3);
+                        if (!looksLikeRecording(path, name, modified, windows)) continue;
+                        Uri uri = ContentUris.withAppendedId(
+                            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, c.getLong(0));
+                        try (InputStream in = context.getContentResolver().openInputStream(uri)) {
+                            pass.tryFile(in, name, modified, size);
+                        } catch (Exception ex) { Log.e("DW_REC", "open: " + ex); }
+                    }
+                    c.close();
+                }
+            } catch (Exception ex) { Log.e("DW_REC", "scan: " + ex); pass.allOk = false; }
+            finally { if (c != null && !c.isClosed()) c.close(); }
 
-        if (allOk) Config.getSharedPreferences(context).edit().putLong(watermarkKey, now).apply();
-        Log.i("DW_REC", "recordings sent: " + sent + " ok=" + allOk);
-        return allOk;
+            /* 2. User-granted folder (Vivo: Recordings/Record/Call). */
+            String tree = getTree(context);
+            if (tree != null && !tree.isEmpty() && !pass.stop) {
+                try {
+                    DocumentFile root = DocumentFile.fromTreeUri(context, Uri.parse(tree));
+                    if (root != null) scanTree(context, root, last, windows, pass, 0);
+                } catch (Exception ex) { Log.e("DW_REC", "tree: " + ex); pass.allOk = false; }
+            }
+
+            if (pass.allOk && !pass.hitLimit) {
+                Config.getSharedPreferences(context).edit().putLong(PREF_LAST, now).apply();
+            }
+            if (done.size() > DONE_CAP) done.clear();
+            Config.getSharedPreferences(context).edit()
+                .putStringSet(PREF_DONE, new HashSet<>(done)).apply();
+            Log.i("DW_REC", "sent=" + pass.sent + " ok=" + pass.allOk
+                + " limit=" + pass.hitLimit + " auth=" + pass.authFailed);
+            return pass.allOk;
+        } finally {
+            RUNNING.set(false);
+        }
     }
 
-    private static int scanTree(Context context, DocumentFile dir, long last, String token,
-                                List<long[]> windows, int depth) {
-        if (depth > 4) return 0;
-        int sent = 0;
+    private static void scanTree(Context context, DocumentFile dir, long last,
+                                 List<long[]> windows, Pass pass, int depth) {
+        if (depth > 4 || pass.stop) return;
         DocumentFile[] files = dir.listFiles();
         for (DocumentFile f : files) {
-            if (f.isDirectory()) { sent += scanTree(context, f, last, token, windows, depth + 1); continue; }
+            if (pass.stop) return;
+            if (f.isDirectory()) { scanTree(context, f, last, windows, pass, depth + 1); continue; }
             long modified = f.lastModified();
             if (modified <= last) continue;
             String name = f.getName();
             if (name == null) continue;
             if (!looksLikeRecording(f.getUri().toString(), name, modified, windows)) continue;
             try (InputStream in = context.getContentResolver().openInputStream(f.getUri())) {
-                if (in != null && uploadStream(context, in, name, token, modified)) sent++;
+                pass.tryFile(in, name, modified, f.length());
             } catch (Exception ex) { Log.e("DW_REC", "tree file: " + ex); }
         }
-        return sent;
     }
 
-    private static boolean uploadStream(Context context, InputStream in, String name,
-                                        String token, long modified) {
-        HttpURLConnection conn = null;
-        try {
-            /* Stable identity: Device Name / Number, not the random token,
-               which changes when the app is reset or reinstalled. */
+    private static final class Pass {
+        final Context context;
+        final String token;
+        final Set<String> done;
+        int sent = 0;
+        boolean allOk = true;
+        boolean hitLimit = false;
+        boolean authFailed = false;
+        boolean stop = false;
+
+        Pass(Context context, String token, Set<String> done) {
+            this.context = context;
+            this.token = token;
+            this.done = done;
+        }
+
+        void tryFile(InputStream in, String name, long modified, long size) {
+            if (stop) return;
+            if (size <= 0 || in == null) { Log.i("DW_REC", "skip empty: " + name); return; }
             Config config = Config.load(context);
-            String device = config.deviceName;
-            if (device == null || device.isEmpty()) device = "device";
+            String device = config.deviceName == null || config.deviceName.isEmpty()
+                ? "device" : config.deviceName;
             if (config.deviceNumber != null && !config.deviceNumber.isEmpty())
                 device = device + "_" + config.deviceNumber;
-            String url = BuildConfig.RECORD_URL
-                + "?device=" + URLEncoder.encode(device, "UTF-8")
-                + "&name=" + URLEncoder.encode(name, "UTF-8")
-                + "&mtime=" + modified;
-            conn = (HttpURLConnection) new URL(url).openConnection();
-            conn.setRequestMethod("POST");
-            conn.setRequestProperty("x-record-token", token);
-            conn.setRequestProperty("Content-Type", "application/octet-stream");
-            conn.setDoOutput(true);
-            conn.setConnectTimeout(15000);
-            conn.setReadTimeout(60000);
-            try (OutputStream out = conn.getOutputStream()) {
-                byte[] buf = new byte[16384];
-                int n;
-                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-                out.flush();
+            String key = device + "|" + name + "|" + modified;
+            if (done.contains(key)) return;
+            if (sent >= MAX_PER_RUN) { hitLimit = true; stop = true; return; }
+            int code = upload(in, name, modified, device);
+            if (code == 200) {
+                sent++;
+                done.add(key);
+            } else if (code == 401) {
+                authFailed = true;
+                allOk = false;
+                stop = true;
+            } else {
+                allOk = false;
+                stop = true;   // network/server problem: let the retry handle it
             }
-            int code = conn.getResponseCode();
-            Log.i("DW_REC", name + " -> " + code);
-            return code >= 200 && code < 300;
-        } catch (Exception ex) {
-            Log.e("DW_REC", "upload: " + ex);
-            return false;
-        } finally {
-            if (conn != null) conn.disconnect();
+        }
+
+        private int upload(InputStream in, String name, long modified, String device) {
+            HttpURLConnection conn = null;
+            try {
+                String url = BuildConfig.RECORD_URL
+                    + "?device=" + URLEncoder.encode(device, "UTF-8")
+                    + "&name=" + URLEncoder.encode(name, "UTF-8")
+                    + "&mtime=" + modified;
+                conn = (HttpURLConnection) new URL(url).openConnection();
+                conn.setRequestMethod("POST");
+                conn.setRequestProperty("x-record-token", token);
+                conn.setRequestProperty("Content-Type", "application/octet-stream");
+                conn.setDoOutput(true);
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(60000);
+                try (OutputStream out = conn.getOutputStream()) {
+                    byte[] buf = new byte[16384];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    out.flush();
+                }
+                int code = conn.getResponseCode();
+                Log.i("DW_REC", name + " -> " + code);
+                return code;
+            } catch (Exception ex) {
+                Log.e("DW_REC", "upload: " + ex);
+                return 0;
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
         }
     }
 
@@ -220,6 +270,7 @@ public class RecordingSync {
             j.put("onWifi", onWifi(context));
             j.put("treeUri", getTree(context));
             j.put("watermark", Config.getSharedPreferences(context).getLong(PREF_LAST, 0));
+            j.put("doneKeys", Config.getSharedPreferences(context).getStringSet(PREF_DONE, new HashSet<String>()).size());
 
             String col = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
                 ? MediaStore.Audio.Media.RELATIVE_PATH : MediaStore.Audio.Media.DATA;
