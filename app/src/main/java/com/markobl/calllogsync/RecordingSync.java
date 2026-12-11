@@ -171,6 +171,8 @@ public class RecordingSync {
         DocumentFile[] files = dir.listFiles();
         if (depth == 0) Log.i("DW_REC", "tree files=" + (files == null ? -1 : files.length));
         if (files == null) return;
+        /* Newest first: a large backlog must never delay today's recording. */
+        java.util.Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
         for (DocumentFile f : files) {
             if (pass.stop) return;
             if (f.isDirectory()) { scanTree(context, f, last, windows, pass, depth + 1); continue; }
