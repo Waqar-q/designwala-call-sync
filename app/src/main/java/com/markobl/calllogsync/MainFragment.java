@@ -118,7 +118,12 @@ public class MainFragment extends Fragment implements View.OnClickListener {
         String token = Config.load(c).recToken;
         boolean tokenOk = token != null && !token.isEmpty();
         String folder = RecordingSync.getTree(c);
-        boolean folderOk = folder != null && !folder.isEmpty();
+        boolean folderOk = false;
+        if (folder != null && !folder.isEmpty()) {
+            for (android.content.UriPermission p : c.getContentResolver().getPersistedUriPermissions()) {
+                if (p.getUri().toString().equals(folder) && p.isReadPermission()) { folderOk = true; break; }
+            }
+        }
 
         boolean wifi = false;
         try {
