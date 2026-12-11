@@ -64,6 +64,22 @@ public class SettingsFragment extends PreferenceFragmentCompat implements Prefer
         findPreference("sim").setOnPreferenceChangeListener(this);
         findPreference("rec_token").setOnPreferenceChangeListener(this);
         findPreference("rec_folder").setOnPreferenceClickListener(this);
+        /* Restore the folder chip after the app is backgrounded/recreated. */
+        Preference folderPref = findPreference("rec_folder");
+        String savedTree = RecordingSync.getTree(getActivity());
+        boolean held = false;
+        if (savedTree != null && !savedTree.isEmpty()) {
+            for (android.content.UriPermission p :
+                    getActivity().getContentResolver().getPersistedUriPermissions()) {
+                if (p.getUri().toString().equals(savedTree) && p.isReadPermission()) { held = true; break; }
+            }
+        }
+        if (held) {
+            folderPref.setSummary("Granted: " + lastSegment(savedTree));
+        } else {
+            if (savedTree != null && !savedTree.isEmpty()) RecordingSync.setTree(getActivity(), "");
+            folderPref.setSummary(R.string.rec_folder_summary);
+        }
 
         findPreference("test").setOnPreferenceClickListener(this);
         findPreference("token").setOnPreferenceClickListener(this);
@@ -293,6 +309,7 @@ public class SettingsFragment extends PreferenceFragmentCompat implements Prefer
         {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
             startActivityForResult(i, 2);
             return true;
@@ -357,20 +374,32 @@ public class SettingsFragment extends PreferenceFragmentCompat implements Prefer
         return true;
     }
 
+    private static String lastSegment(String uri) {
+        if (uri == null) return "";
+        String s = uri;
+        int i = s.lastIndexOf('/');
+        if (i >= 0 && i < s.length() - 1) s = s.substring(i + 1);
+        try { s = android.net.Uri.decode(s); } catch (Exception ignored) {}
+        return s.length() > 28 ? s.substring(s.length() - 28) : s;
+    }
+
     @Override
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == 2 && resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
             Uri uri = data.getData();
+            /* Save first, then try to persist. Some OEM document providers need
+               both flags; if they refuse, the setup screen shows it clearly. */
+            RecordingSync.setTree(getActivity(), uri.toString());
+            Preference folder = findPreference("rec_folder");
+            int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
             try {
-                getActivity().getContentResolver().takePersistableUriPermission(
-                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                RecordingSync.setTree(getActivity(), uri.toString());
-                Preference folder = findPreference("rec_folder");
-                if (folder != null) folder.setSummary("Folder granted: " + uri.getLastPathSegment());
-                Toast.makeText(getActivity(), "Recording folder added", Toast.LENGTH_SHORT).show();
+                getActivity().getContentResolver().takePersistableUriPermission(uri, flags);
+                if (folder != null) folder.setSummary("Granted: " + lastSegment(uri.toString()));
+                Toast.makeText(getActivity(), "Recording folder saved", Toast.LENGTH_SHORT).show();
             } catch (Exception ex) {
-                Toast.makeText(getActivity(), "Could not keep folder access", Toast.LENGTH_SHORT).show();
+                if (folder != null) folder.setSummary("Tap again — access not kept: " + ex.getClass().getSimpleName());
+                Toast.makeText(getActivity(), "Folder access could not be kept — tap and select again", Toast.LENGTH_LONG).show();
             }
         }
     }
