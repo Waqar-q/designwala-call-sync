@@ -367,6 +367,12 @@ public class RecordingSync {
             j.put("tokenPresent", token != null && !token.isEmpty());
             j.put("onWifi", onWifi(context));
             j.put("treeUri", getTree(context));
+            j.put("device", deviceId());
+            try {
+                Cursor cc = context.getContentResolver().query(CallLog.Calls.CONTENT_URI,
+                    new String[]{"_id"}, null, null, null);
+                if (cc != null) { j.put("callCount", cc.getCount()); cc.close(); }
+            } catch (Exception ignored) { }
             j.put("watermark", Config.getSharedPreferences(context).getLong(PREF_LAST, 0));
             j.put("doneKeys", Config.getSharedPreferences(context).getStringSet(PREF_DONE, new HashSet<String>()).size());
 
@@ -395,7 +401,7 @@ public class RecordingSync {
             j.put("candidates", candidates);
 
             String url = BuildConfig.RECORD_URL.replace("/upload", "/diag")
-                + "?device=" + URLEncoder.encode(Config.load(context).deviceToken, "UTF-8");
+                + "?device=" + URLEncoder.encode(deviceId(), "UTF-8");
             conn = (HttpURLConnection) new URL(url).openConnection();
             conn.setRequestMethod("POST");
             conn.setRequestProperty("x-record-token", token);
