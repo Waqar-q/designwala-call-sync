@@ -93,20 +93,33 @@ public class DailySyncScheduler extends BroadcastReceiver {
                 if (config.endpoint == null) { callOk[0] = false; }
                 else {
                     long lastId = Config.getLastCallLogId(app);
-                    final CountDownLatch latch = new CountDownLatch(1);
-                    Sync.syncCallHistory(app, config, lastId, result -> {
-                        if (result.syncResultType == SyncResultType.SUCCESS) {
-                            Config.setLastCallLogId(app, result.lastCallLogId);
-                            callOk[0] = true;
-                        } else if (result.syncResultType == SyncResultType.NOTHING_TO_SYNC) {
-                            callOk[0] = true;
-                        }
-                        latch.countDown();
-                    });
-                    /* The result callback is posted to the main thread; wait
-                       for it before deciding whether a retry is needed. */
-                    try { latch.await(90, TimeUnit.SECONDS); }
-                    catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
+                    callOk[0] = true;
+                    /* Chunked: 2000 rows per request, up to 80 batches per run
+                       (a 113k backlog finishes in two runs, not one giant post). */
+                    for (int batch = 0; batch < 80; batch++) {
+                        final CountDownLatch latch = new CountDownLatch(1);
+                        final boolean[] ok = {false};
+                        final boolean[] more = {false};
+                        final long[] nextId = {lastId};
+                        Sync.syncCallHistory(app, config, lastId, result -> {
+                            if (result.syncResultType == SyncResultType.SUCCESS) {
+                                nextId[0] = result.lastCallLogId;
+                                more[0] = Boolean.TRUE.equals(result.more);
+                                ok[0] = true;
+                            } else if (result.syncResultType == SyncResultType.NOTHING_TO_SYNC) {
+                                ok[0] = true;
+                                more[0] = false;
+                            }
+                            latch.countDown();
+                        });
+                        /* The result callback is posted to the main thread. */
+                        try { latch.await(120, TimeUnit.SECONDS); }
+                        catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
+                        if (!ok[0]) { callOk[0] = false; break; }
+                        Config.setLastCallLogId(app, nextId[0]);
+                        lastId = nextId[0];
+                        if (!more[0]) break;
+                    }
                 }
             } catch (Exception ex) {
                 Log.e("DW_SYNC", "call logs: " + ex);

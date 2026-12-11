@@ -91,6 +91,9 @@ public class Sync {
             Bundle queryArgs = new Bundle();
             queryArgs.putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, "_id ASC");
             queryArgs.putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "_id > " + lastId);
+            /* Chunked upload: a 100k-row history in one request used to fail
+               and still mark the watermark as sent. 2000 rows per request. */
+            queryArgs.putInt(ContentResolver.QUERY_ARG_LIMIT, 2000);
 
             final Cursor managedCursor = context.getContentResolver().query(CallLog.Calls.CONTENT_URI, null, queryArgs, null);
             final int idIndex = managedCursor.getColumnIndex("_id");
@@ -173,7 +176,7 @@ public class Sync {
                 }
             }
 
-            final Boolean more = managedCursor.moveToNext();
+            final Boolean more = count >= 2000;
             managedCursor.close();
 
             if (count == 0 && !test)
@@ -239,7 +242,15 @@ public class Sync {
                         response.append(responseLine);
                     }
 
-                    if (responseCode == 200) {
+                    /* Apps Script returns HTTP 200 even for script errors, so
+                       the body must be checked before advancing the watermark. */
+                    boolean bodyOk = true;
+                    try {
+                        JSONObject o = new JSONObject(response.toString());
+                        if (o.has("status") && !"success".equals(o.optString("status"))) bodyOk = false;
+                    } catch (Exception ignored) { }
+
+                    if (responseCode == 200 && bodyOk) {
                         mainHandler.post(() -> syncResultRunner.run(new SyncResult(response.toString(), LastId, more, Count)));
                         //syncResultRunner.run(new SyncResult(response.toString(), LastId, more, Count));
                     } else {

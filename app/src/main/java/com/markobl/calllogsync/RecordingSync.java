@@ -47,7 +47,7 @@ public class RecordingSync {
     private static final String PREF_LAST = "lastRecordingSync";
     private static final String PREF_TREE = "recordingTreeUri";
     private static final String PREF_DONE = "recordingDoneKeys";
-    private static final int MAX_PER_RUN = 40;
+    private static final int MAX_PER_RUN = 100;
     private static final int DONE_CAP = 3000;
     private static final String[] HINTS = {"record", "call", "rec", "jemrec", "audio log", "voice"};
     private static final AtomicBoolean RUNNING = new AtomicBoolean(false);
