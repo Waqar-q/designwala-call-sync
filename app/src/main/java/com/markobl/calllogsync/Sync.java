@@ -86,8 +86,9 @@ public class Sync {
         try {
 
             long lastId = lastCallLogId;
-            if(lastId == -1)
-                lastId = getLastCallLogId(context) - 1;
+            /* -1 means "never synced": start from 0 so the first run uploads the
+               whole history in 2000-row chunks, not just the latest call. */
+            if (lastId < 0) lastId = 0;
 
             Bundle queryArgs = new Bundle();
             queryArgs.putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, "_id ASC");
