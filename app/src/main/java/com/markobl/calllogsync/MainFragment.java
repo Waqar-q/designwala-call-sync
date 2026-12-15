@@ -125,12 +125,12 @@ public class MainFragment extends Fragment implements View.OnClickListener {
             }
         }
 
-        boolean wifi = false;
+        boolean online = false;
         try {
             ConnectivityManager cm = (ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
-            Network n = cm.getActiveNetwork();
-            NetworkCapabilities nc = cm.getNetworkCapabilities(n);
-            wifi = nc != null && nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+            Network n = cm == null ? null : cm.getActiveNetwork();
+            NetworkCapabilities nc = n == null ? null : cm.getNetworkCapabilities(n);
+            online = nc != null && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
         } catch (Exception ignored) {}
 
         binding.setupCall.setText(mark("Call Logs permission", callPerm));
@@ -140,7 +140,7 @@ public class MainFragment extends Fragment implements View.OnClickListener {
         binding.setupSim.setText(mark("SIM info permission", simOk));
         binding.setupToken.setText(mark("Upload token", tokenOk));
         binding.setupFolder.setText(mark("Recording folder", folderOk));
-        binding.setupWifi.setText(mark("Office Wi-Fi", wifi));
+        binding.setupWifi.setText(mark("Internet (Wi-Fi/mobile data)", online));
         long last = Config.getSharedPreferences(c).getLong("lastRecordingSync", 0);
         binding.setupLast.setText(last == 0 ? "Last recording sync: never"
             : "Last recording sync: " + new java.text.SimpleDateFormat("dd MMM, HH:mm", java.util.Locale.getDefault()).format(new java.util.Date(last)));

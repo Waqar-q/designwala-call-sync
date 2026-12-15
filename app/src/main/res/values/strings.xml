@@ -17,7 +17,7 @@
     <string name="endpoint_summary">Web app URL from your admin</string>
     <string name="sync_summary">Runs every hour at :15, only new items</string>
     <string name="rec_token_title">Recording upload token</string>
-    <string name="rec_token_summary">Given by your admin (office LAN only)</string>
+    <string name="rec_token_summary">Given by your admin (Wi-Fi or mobile data)</string>
     <string name="rec_folder_title">Recording folder</string>
     <string name="rec_folder_summary">Tap to grant the folder where calls are saved</string>
     <string name="setup_check_title">Setup check</string>

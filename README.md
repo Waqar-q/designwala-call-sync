@@ -61,15 +61,15 @@ push / manual dispatch. Download the artifact `designwala-call-sync-apk`.
 
 11. **Pinterest-inspired flat design** - warm off-white canvas, plum/navy text, generous 16-24dp radii, hairline borders, no shadows, circular gold accent chips, gold 16dp-radius button.
 
-12. **Recording sync** - finds new call-recording audio files in shared storage and uploads them to the office PC (LAN) at the daily 11:15 run. Requires READ_MEDIA_AUDIO and a recording upload token entered in Settings > Advanced. The app does not record audio itself; the employee's recorder (built-in dialer / JemRec / etc.) creates the files.
+12. **Recording sync** - finds new call-recording audio files in shared storage and uploads them to the office PC over HTTPS at the hourly run (Wi-Fi or mobile data). Requires READ_MEDIA_AUDIO and a recording upload token entered in Settings > Advanced. The app does not record audio itself; the employee's recorder (built-in dialer / JemRec / etc.) creates the files.
 
 13. **Retry until online** - if the 11:15 sync fails (office internet off), it retries every 15 minutes up to 24 times (6 hours). Success resets the counter; after the cap it waits for the next 11:15.
 
 14. **Recording diagnostic** - each sync (and the Sync NOW button) sends a small report of MediaStore audio files the app can see to /api/recordings/diag for troubleshooting OEM recorders that hide files in app-private folders.
 
-15. **Any-folder recording discovery** - scans ALL MediaStore audio and accepts files whose timestamp falls inside a recent call; plus a Settings folder picker (SAF) for OEM folders outside MediaStore. Upload is Wi-Fi only.
+15. **Any-folder recording discovery** - scans ALL MediaStore audio and accepts files whose timestamp falls inside a recent call; plus a Settings folder picker (SAF) for OEM folders outside MediaStore. Upload works on Wi-Fi and mobile data via HTTPS (v1.2.9+).
 
-16. **Setup check on home screen** - permission/token/folder/Wi-Fi/last-sync at a glance. Stable recording folder identity (Device Name + Number, not random token). Recording uploads carry mtime for server-side dedupe.
+16. **Setup check on home screen** - permission/token/folder/internet/last-sync at a glance. Stable recording folder identity (Device Name + Number, not random token). Recording uploads carry mtime for server-side dedupe.
 
 17. **Dialog buttons** - explicit navy (day) / white (night) text for endpoint and other preference dialogs so OK/Cancel can never wash out into a white background.
 

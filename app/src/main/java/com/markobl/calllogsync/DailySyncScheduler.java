@@ -6,8 +6,6 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
-import android.os.Handler;
-import android.os.Looper;
 import android.os.PowerManager;
 import android.util.Log;
 
@@ -16,9 +14,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 /**
- * One fixed daily sync at 11:15, compiled into the app. If it fails (e.g. the
- * office Wi-Fi/internet is off), it retries every 15 minutes until it succeeds
- * or MAX_RETRIES is reached; then it waits for the next 11:15.
+ * Hourly sync (at :15), compiled into the app. If it fails (e.g. no internet),
+ * it retries every 15 minutes until it succeeds or MAX_RETRIES is reached;
+ * then it waits for the next hourly run.
  */
 public class DailySyncScheduler extends BroadcastReceiver {
 
@@ -82,7 +80,7 @@ public class DailySyncScheduler extends BroadcastReceiver {
         final PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
         final PowerManager.WakeLock lock = pm == null ? null
             : pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "designwala:call-sync");
-        if (lock != null) lock.acquire(3 * 60 * 1000L);
+        if (lock != null) lock.acquire(10 * 60 * 1000L);
 
         final Context app = context.getApplicationContext();
         final int thisAttempt = attempt;
@@ -157,9 +155,7 @@ public class DailySyncScheduler extends BroadcastReceiver {
                 Log.w("DW_SYNC", "sync failed after " + MAX_RETRIES + " retries - waiting for next 11:15");
             }
 
-            new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                if (lock != null && lock.isHeld()) lock.release();
-            }, 90 * 1000L);
+            if (lock != null && lock.isHeld()) lock.release();
         }).start();
     }
 }

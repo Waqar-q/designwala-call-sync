@@ -42,7 +42,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *  - a 401 stops the pass immediately instead of hammering every file
  *  - zero-byte files are skipped and remembered (no retry loop)
  *  - already-uploaded files are remembered and never sent again
- *  - only Wi-Fi; the office PC is a private LAN address
+ *  - works on any internet connection (Wi-Fi or mobile data) via HTTPS
  */
 public class RecordingSync {
 
@@ -71,14 +71,33 @@ public class RecordingSync {
         return device;
     }
 
-    private static boolean onWifi(Context context) {
+    private static NetworkCapabilities activeCaps(Context context) {
         try {
             ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
-            if (cm == null) return false;
+            if (cm == null) return null;
             Network n = cm.getActiveNetwork();
-            NetworkCapabilities nc = cm.getNetworkCapabilities(n);
-            return nc != null && nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
-        } catch (Exception ex) { return false; }
+            return n == null ? null : cm.getNetworkCapabilities(n);
+        } catch (Exception ex) { return null; }
+    }
+
+    /** True on Wi-Fi, mobile data, Ethernet - any network with internet. */
+    private static boolean hasInternet(Context context) {
+        NetworkCapabilities nc = activeCaps(context);
+        return nc != null && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+    }
+
+    private static boolean onWifi(Context context) {
+        NetworkCapabilities nc = activeCaps(context);
+        return nc != null && nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+    }
+
+    private static String networkKind(Context context) {
+        NetworkCapabilities nc = activeCaps(context);
+        if (nc == null) return "none";
+        if (nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return "wifi";
+        if (nc.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) return "mobile";
+        if (nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) return "ethernet";
+        return "other";
     }
 
     private static List<long[]> callWindows(Context context) {
@@ -171,7 +190,7 @@ public class RecordingSync {
     public static boolean sync(Context context) {
         String token = Config.load(context).recToken;
         if (token == null || token.isEmpty()) return true;
-        if (!onWifi(context)) { Log.i("DW_REC", "not on Wi-Fi - skipping"); return true; }
+        if (!hasInternet(context)) { Log.i("DW_REC", "no internet - skipping"); return true; }
         if (!RUNNING.compareAndSet(false, true)) { Log.i("DW_REC", "already running - skipping"); return true; }
         try {
             long last = Config.getSharedPreferences(context).getLong(PREF_LAST, 0);
@@ -371,6 +390,8 @@ public class RecordingSync {
             String token = Config.load(context).recToken;
             j.put("tokenPresent", token != null && !token.isEmpty());
             j.put("onWifi", onWifi(context));
+            j.put("hasInternet", hasInternet(context));
+            j.put("network", networkKind(context));
             j.put("treeUri", getTree(context));
             j.put("device", deviceId(context));
             try {

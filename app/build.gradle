@@ -9,10 +9,12 @@ android {
         applicationId "com.designwala.callsync"
         minSdk 26
         targetSdk 32
-        versionCode 29
-        versionName "1.2.8-designwala"
+        versionCode 30
+        versionName "1.2.9-designwala"
 
-        buildConfigField "String", "RECORD_URL", "\"http://192.168.1.200:8080/api/recordings/upload\""
+        /* HTTPS endpoint exposed through the existing Tailscale Funnel, so
+           recordings upload on mobile data as well as office Wi-Fi. */
+        buildConfigField "String", "RECORD_URL", "\"https://hp-alwayson.tail596c4a.ts.net:8443/api/recordings/upload\""
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
