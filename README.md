@@ -61,15 +61,15 @@ push / manual dispatch. Download the artifact `designwala-call-sync-apk`.
 
 11. **Pinterest-inspired flat design** - warm off-white canvas, plum/navy text, generous 16-24dp radii, hairline borders, no shadows, circular gold accent chips, gold 16dp-radius button.
 
-12. **Recording sync** - finds new call-recording audio files in shared storage and uploads them to the office PC over HTTPS at the hourly run (Wi-Fi or mobile data). Requires READ_MEDIA_AUDIO and a recording upload token entered in Settings > Advanced. The app does not record audio itself; the employee's recorder (built-in dialer / JemRec / etc.) creates the files.
+12. **Recording sync** - finds call-recording audio files in shared storage and uploads them at the hourly run. On office Wi-Fi/Ethernet it posts straight to the LAN PC first; on mobile data or other networks it uses the public HTTPS endpoint. Requires READ_MEDIA_AUDIO (or SAF folder grant) and the recording upload token. The app does not record audio itself; the employee's recorder (built-in dialer / JemRec / etc.) creates the files.
 
-13. **Retry until online** - if the 11:15 sync fails (office internet off), it retries every 15 minutes up to 24 times (6 hours). Success resets the counter; after the cap it waits for the next 11:15.
+13. **Retry until online** - if the hourly :15 sync fails (e.g. no internet or server down), it retries every 15 minutes up to 24 times (6 hours). Success resets the counter; after the cap it waits for the next hourly :15 run.
 
 14. **Recording diagnostic** - each sync (and the Sync NOW button) sends a small report of MediaStore audio files the app can see to /api/recordings/diag for troubleshooting OEM recorders that hide files in app-private folders.
 
-15. **Any-folder recording discovery** - scans ALL MediaStore audio and accepts files whose timestamp falls inside a recent call; plus a Settings folder picker (SAF) for OEM folders outside MediaStore. Upload works on Wi-Fi and mobile data via HTTPS (v1.2.9+).
+15. **Any-folder recording discovery** - scans MediaStore audio and the user-granted folder (SAF) via one metadata cursor per folder (no per-file DocumentFile calls), sorts newest-first by the date/time in the filename, and uploads only files matching an office-SIM call window. Upload works over LAN on Wi-Fi and over public HTTPS on mobile data (v1.2.11+).
 
-16. **Setup check on home screen** - permission/token/folder/internet/last-sync at a glance. Stable recording folder identity (Device Name + Number, not random token). Recording uploads carry mtime for server-side dedupe.
+16. **Setup check on home screen** - permission/token/folder/internet/last-sync at a glance (last recording sync updates even when a backlog pass stops at the cap). Stable recording folder identity (Device Name + Number, not random token). Recording uploads carry mtime for server-side dedupe.
 
 17. **Dialog buttons** - explicit navy (day) / white (night) text for endpoint and other preference dialogs so OK/Cancel can never wash out into a white background.
 
@@ -79,8 +79,10 @@ push / manual dispatch. Download the artifact `designwala-call-sync-apk`.
 
 20. **Recording folder persistence** - SAF picker requests read+write persistable flags, URI is saved immediately and the settings chip is restored (with a persisted-permission check) whenever the screen is recreated after backgrounding. If an OEM refuses persistence, the chip says so explicitly instead of silently clearing.
 
-21. **Hourly incremental sync + edge cases** - alarm now hourly at :15 (watermarks make no-op runs cheap). One uploader at a time, max 40 files/pass, 401 stops the pass at once, zero-byte files skipped, uploaded files remembered, only Wi-Fi.
+21. **Hourly incremental sync + edge cases** - alarm hourly at :15 (watermarks make no-op runs cheap). One uploader at a time, 100 files/pass (500 on office LAN while plugged in), 401 stops the pass, zero-byte files skipped, uploaded files remembered; works on Wi-Fi and mobile data.
 
 22. **Stable signing key** - pp/designwala-debug.p12 (committed) signs every build, so updates install over the previous APK and keep settings + SAF folder grants.
 
 23. **SAF mtime=0 fix** - files whose provider reports no modified time are no longer skipped when the watermark is 0 (v1.1.8).
+
+24. **Onboarding + fast folder scan** (v1.2.10-v1.2.12) - fresh launches request Call Log / Audio / Phone State permissions automatically and show the battery-optimisation dialog once; the Vivo 1,600-file recording folder is read in one cursor query and sorted by filename timestamp (newest first); Wi-Fi uses the direct LAN endpoint and falls back to the public HTTPS endpoint if the LAN is unreachable; home screen refreshes its last-sync line after a manual recording pass.
