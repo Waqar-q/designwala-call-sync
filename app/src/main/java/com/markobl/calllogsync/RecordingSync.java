@@ -388,20 +388,31 @@ public class RecordingSync {
             if (sent >= maxPerRun()) { hitLimit = true; stop = true; return; }
             if (size <= 0) { done.add(key); Log.i("DW_REC", "skip empty: " + name); return; }
             int code = 0;
-            /* Office Wi-Fi / Ethernet: upload straight to the LAN PC (fast,
-               no internet round-trip). Any LAN failure falls back to the
-               public HTTPS endpoint for the rest of this pass. */
-            if (lanFirst && !lanFailed) {
-                code = sendUri(context, uri, name, uploadModified, device,
-                    BuildConfig.RECORD_URL_LAN, 5000);
-                if (code == 0) {
-                    lanFailed = true;
-                    Log.i("DW_REC", "LAN unreachable - falling back to HTTPS");
+            for (int attempt = 0; attempt < 4; attempt++) {
+                code = 0;
+                /* Office Wi-Fi / Ethernet: upload straight to the LAN PC (fast,
+                   no internet round-trip). Any LAN failure falls back to the
+                   public HTTPS endpoint for the rest of this pass. */
+                if (lanFirst && !lanFailed) {
+                    code = sendUri(context, uri, name, uploadModified, device,
+                        BuildConfig.RECORD_URL_LAN, 5000);
+                    if (code == 0) {
+                        lanFailed = true;
+                        Log.i("DW_REC", "LAN unreachable - falling back to HTTPS");
+                    }
                 }
-            }
-            if (code == 0) {
-                code = sendUri(context, uri, name, uploadModified, device,
-                    BuildConfig.RECORD_URL, 15000);
+                if (code == 0) {
+                    code = sendUri(context, uri, name, uploadModified, device,
+                        BuildConfig.RECORD_URL, 15000);
+                }
+                if (code != 429) break;
+                Log.i("DW_REC", "rate limited - retrying in 3s");
+                try {
+                    Thread.sleep(3000L);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
             }
             if (code == 200) {
                 sent++;
