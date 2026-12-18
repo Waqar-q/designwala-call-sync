@@ -84,7 +84,7 @@ public class MainActivity extends AppCompatActivity {
                 != PackageManager.PERMISSION_GRANTED)
             missing.add(Manifest.permission.READ_CALL_LOG);
         String audio = Build.VERSION.SDK_INT >= 33
-            ? Manifest.permission.READ_MEDIA_AUDIO : Manifest.permission.READ_EXTERNAL_STORAGE;
+            ? "android.permission.READ_MEDIA_AUDIO" : Manifest.permission.READ_EXTERNAL_STORAGE;
         if (ContextCompat.checkSelfPermission(this, audio) != PackageManager.PERMISSION_GRANTED)
             missing.add(audio);
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE)
