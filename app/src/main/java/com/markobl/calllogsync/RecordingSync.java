@@ -213,7 +213,9 @@ public class RecordingSync {
                never touched. */
             int simSlot = Config.load(context).simSlot;
             List<long[]> office = officeWindows(context, simSlot);
-            Pass pass = new Pass(context, token, done, office);
+            String net = networkKind(context);
+            boolean lanFirst = "wifi".equals(net) || "ethernet".equals(net);
+            Pass pass = new Pass(context, token, done, office, lanFirst);
             List<long[]> windows = callWindows(context);
 
             /* 1. All audio in MediaStore, any folder. */
@@ -239,9 +241,8 @@ public class RecordingSync {
                         if (!looksLikeRecording(path, name, modified, windows)) continue;
                         Uri uri = ContentUris.withAppendedId(
                             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, c.getLong(0));
-                        try (InputStream in = context.getContentResolver().openInputStream(uri)) {
-                            pass.tryFile(in, name, modified, size);
-                        } catch (Exception ex) { Log.e("DW_REC", "open: " + ex); }
+                        pass.tryUri(context, uri, name, modified,
+                            fileTime(name, modified), size);
                     }
                     c.close();
                 }
@@ -265,7 +266,7 @@ public class RecordingSync {
                             : Long.compare(b.time, a.time));
                     for (Entry e : entries) {
                         if (pass.stop) break;
-                        pass.tryEntry(context, e);
+                        pass.tryUri(context, e.uri, e.name, 0, e.time, e.size);
                     }
                 } catch (Exception ex) { Log.e("DW_REC", "tree: " + ex); pass.allOk = false; }
             }
@@ -338,6 +339,8 @@ public class RecordingSync {
         final String token;
         final Set<String> done;
         final List<long[]> office;
+        final boolean lanFirst;
+        boolean lanFailed = false;
         int sent = 0;
         int simSkipped = 0;
         boolean allOk = true;
@@ -345,48 +348,45 @@ public class RecordingSync {
         boolean authFailed = false;
         boolean stop = false;
 
-        Pass(Context context, String token, Set<String> done, List<long[]> office) {
+        Pass(Context context, String token, Set<String> done, List<long[]> office,
+             boolean lanFirst) {
             this.context = context;
             this.token = token;
             this.done = done;
             this.office = office;
+            this.lanFirst = lanFirst;
         }
 
         String deviceId() {
             return RecordingSync.deviceId(context);
         }
 
-        /** SAF entry metadata already came from the folder cursor. */
-        void tryEntry(Context context, Entry e) {
+        /** Shared path for MediaStore and SAF entries (time is the SIM-match time). */
+        void tryUri(Context context, Uri uri, String name, long uploadModified,
+                    long time, long size) {
             if (stop) return;
-            String device = deviceId();
-            String key = device + "|" + e.name;
-            if (done.contains(key)) return;
-            if (!inWindows(office, e.time)) { simSkipped++; return; }
-            if (sent >= MAX_PER_RUN) { hitLimit = true; stop = true; return; }
-            if (e.size == 0) { done.add(key); Log.i("DW_REC", "skip empty: " + e.name); return; }
-            try (InputStream in = context.getContentResolver().openInputStream(e.uri)) {
-                if (in == null) return;
-                int code = upload(in, e.name, 0, device);
-                if (code == 200) { sent++; done.add(key); }
-                else if (code == 401) { authFailed = true; allOk = false; stop = true; }
-                else { allOk = false; stop = true; }
-            } catch (Exception ex) {
-                Log.e("DW_REC", "tree file: " + ex);
-                allOk = false;
-                stop = true;
-            }
-        }
-
-        void tryFile(InputStream in, String name, long modified, long size) {
-            if (stop) return;
-            if (size <= 0 || in == null) { Log.i("DW_REC", "skip empty: " + name); return; }
             String device = deviceId();
             String key = device + "|" + name;
             if (done.contains(key)) return;
-            if (!inWindows(office, fileTime(name, modified))) { simSkipped++; return; }
+            if (!inWindows(office, time)) { simSkipped++; return; }
             if (sent >= MAX_PER_RUN) { hitLimit = true; stop = true; return; }
-            int code = upload(in, name, modified, device);
+            if (size <= 0) { done.add(key); Log.i("DW_REC", "skip empty: " + name); return; }
+            int code = 0;
+            /* Office Wi-Fi / Ethernet: upload straight to the LAN PC (fast,
+               no internet round-trip). Any LAN failure falls back to the
+               public HTTPS endpoint for the rest of this pass. */
+            if (lanFirst && !lanFailed) {
+                code = sendUri(context, uri, name, uploadModified, device,
+                    BuildConfig.RECORD_URL_LAN, 5000);
+                if (code == 0) {
+                    lanFailed = true;
+                    Log.i("DW_REC", "LAN unreachable - falling back to HTTPS");
+                }
+            }
+            if (code == 0) {
+                code = sendUri(context, uri, name, uploadModified, device,
+                    BuildConfig.RECORD_URL, 15000);
+            }
             if (code == 200) {
                 sent++;
                 done.add(key);
@@ -400,10 +400,22 @@ public class RecordingSync {
             }
         }
 
-        private int upload(InputStream in, String name, long modified, String device) {
+        private int sendUri(Context context, Uri uri, String name, long modified,
+                            String device, String baseUrl, int connectTimeout) {
+            try (InputStream in = context.getContentResolver().openInputStream(uri)) {
+                if (in == null) return 0;
+                return upload(in, name, modified, device, baseUrl, connectTimeout);
+            } catch (Exception ex) {
+                Log.e("DW_REC", "open: " + name + " " + ex);
+                return 0;
+            }
+        }
+
+        private int upload(InputStream in, String name, long modified, String device,
+                           String baseUrl, int connectTimeout) {
             HttpURLConnection conn = null;
             try {
-                String url = BuildConfig.RECORD_URL
+                String url = baseUrl
                     + "?device=" + URLEncoder.encode(device, "UTF-8")
                     + "&name=" + URLEncoder.encode(name, "UTF-8")
                     + "&mtime=" + modified;
@@ -412,7 +424,7 @@ public class RecordingSync {
                 conn.setRequestProperty("x-record-token", token);
                 conn.setRequestProperty("Content-Type", "application/octet-stream");
                 conn.setDoOutput(true);
-                conn.setConnectTimeout(15000);
+                conn.setConnectTimeout(connectTimeout);
                 conn.setReadTimeout(60000);
                 try (OutputStream out = conn.getOutputStream()) {
                     byte[] buf = new byte[16384];
@@ -421,7 +433,8 @@ public class RecordingSync {
                     out.flush();
                 }
                 int code = conn.getResponseCode();
-                Log.i("DW_REC", name + " -> " + code);
+                Log.i("DW_REC", name + " -> " + code
+                    + (baseUrl.equals(BuildConfig.RECORD_URL_LAN) ? " LAN" : " HTTPS"));
                 return code;
             } catch (Exception ex) {
                 Log.e("DW_REC", "upload: " + ex);
