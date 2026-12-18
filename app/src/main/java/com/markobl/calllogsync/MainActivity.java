@@ -1,12 +1,24 @@
 package com.markobl.calllogsync;
 
+import android.Manifest;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.widget.Toast;
 
+import androidx.annotation.NonNull;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import androidx.preference.PreferenceManager;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -22,6 +34,7 @@ import android.view.MenuItem;
 
 public class MainActivity extends AppCompatActivity {
 
+    private static final int REQ_PERMS = 21;
     private AppBarConfiguration appBarConfiguration;
     private ActivityMainBinding binding;
 
@@ -43,6 +56,7 @@ public class MainActivity extends AppCompatActivity {
 
         /* One-tap setup link: designwala://setup?url=...&token=...&name=... */
         applySetup(getIntent() == null ? null : getIntent().getData());
+        ensurePermissionsAndBattery();
 
         /*
         final Config config = Config.load(this);
@@ -61,6 +75,59 @@ public class MainActivity extends AppCompatActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         applySetup(intent == null ? null : intent.getData());
+        ensurePermissionsAndBattery();
+    }
+
+    private List<String> missingPermissions() {
+        List<String> missing = new ArrayList<>();
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALL_LOG)
+                != PackageManager.PERMISSION_GRANTED)
+            missing.add(Manifest.permission.READ_CALL_LOG);
+        String audio = Build.VERSION.SDK_INT >= 33
+            ? Manifest.permission.READ_MEDIA_AUDIO : Manifest.permission.READ_EXTERNAL_STORAGE;
+        if (ContextCompat.checkSelfPermission(this, audio) != PackageManager.PERMISSION_GRANTED)
+            missing.add(audio);
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE)
+                != PackageManager.PERMISSION_GRANTED)
+            missing.add(Manifest.permission.READ_PHONE_STATE);
+        return missing;
+    }
+
+    /** Fresh installs get the system prompts straight away (no hidden Settings trip). */
+    private void ensurePermissionsAndBattery() {
+        List<String> missing = missingPermissions();
+        if (!missing.isEmpty()) {
+            ActivityCompat.requestPermissions(this, missing.toArray(new String[0]), REQ_PERMS);
+        } else {
+            askBatteryExemptionOnce();
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions,
+                                           @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_PERMS && missingPermissions().isEmpty()) {
+            askBatteryExemptionOnce();
+        }
+    }
+
+    /** One system dialog after setup; afterwards never nag again. */
+    private void askBatteryExemptionOnce() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return;
+        SharedPreferences sp = Config.getSharedPreferences(this);
+        if (sp.getBoolean("batteryPrompted", false)) return;
+        PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        if (pm != null && pm.isIgnoringBatteryOptimizations(getPackageName())) return;
+        sp.edit().putBoolean("batteryPrompted", true).apply();
+        try {
+            startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:" + getPackageName())));
+        } catch (Exception ex) {
+            try {
+                startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+            } catch (Exception ignored) {}
+        }
     }
 
     /** One-tap onboarding: everything the app needs comes from the link. */

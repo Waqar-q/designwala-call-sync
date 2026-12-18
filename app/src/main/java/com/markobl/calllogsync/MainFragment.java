@@ -141,7 +141,7 @@ public class MainFragment extends Fragment implements View.OnClickListener {
         binding.setupToken.setText(mark("Upload token", tokenOk));
         binding.setupFolder.setText(mark("Recording folder", folderOk));
         binding.setupWifi.setText(mark("Internet (Wi-Fi/mobile data)", online));
-        long last = Config.getSharedPreferences(c).getLong("lastRecordingSync", 0);
+        long last = RecordingSync.getLastSyncAt(c);
         binding.setupLast.setText(last == 0 ? "Last recording sync: never"
             : "Last recording sync: " + new java.text.SimpleDateFormat("dd MMM, HH:mm", java.util.Locale.getDefault()).format(new java.util.Date(last)));
     }

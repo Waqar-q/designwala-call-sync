@@ -10,13 +10,13 @@ import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.CallLog;
+import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.telephony.SubscriptionInfo;
 import android.telephony.SubscriptionManager;
 import android.util.Log;
 
 import androidx.core.content.ContextCompat;
-import androidx.documentfile.provider.DocumentFile;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -47,6 +47,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class RecordingSync {
 
     private static final String PREF_LAST = "lastRecordingSync";
+    private static final String PREF_LAST_RUN = "lastRecordingSyncAt";
     private static final String PREF_TREE = "recordingTreeUri";
     private static final String PREF_DONE = "recordingDoneKeys";
     private static final int MAX_PER_RUN = 100;
@@ -59,6 +60,13 @@ public class RecordingSync {
     }
     public static void setTree(Context context, String uri) {
         Config.getSharedPreferences(context).edit().putString(PREF_TREE, uri).apply();
+    }
+
+    /** Last completed pass, including passes that stopped at the per-run cap. */
+    public static long getLastSyncAt(Context context) {
+        android.content.SharedPreferences sp = Config.getSharedPreferences(context);
+        long at = sp.getLong(PREF_LAST_RUN, 0);
+        return at > 0 ? at : sp.getLong(PREF_LAST, 0);
     }
 
     /** Stable identity used for the PC folder and the diag report. */
@@ -154,22 +162,25 @@ public class RecordingSync {
         return out;
     }
 
+    /** Recording time parsed from the filename, or -1 when it has no date+time. */
+    private static long nameTime(String name) {
+        if (name == null) return -1;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+            .compile("(\\d{4})-(\\d{2})-(\\d{2})[ _T](\\d{2})[-:](\\d{2})[-:](\\d{2})")
+            .matcher(name);
+        if (!m.find()) return -1;
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        cal.set(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)) - 1,
+            Integer.parseInt(m.group(3)), Integer.parseInt(m.group(4)),
+            Integer.parseInt(m.group(5)), Integer.parseInt(m.group(6)));
+        cal.set(java.util.Calendar.MILLISECOND, 0);
+        return cal.getTimeInMillis();
+    }
+
     /** Recording time from the filename (Vivo names carry date+time). */
     private static long fileTime(String name, long modified) {
-        if (name != null) {
-            java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("(\\d{4})-(\\d{2})-(\\d{2})[ _T](\\d{2})[-:](\\d{2})[-:](\\d{2})")
-                .matcher(name);
-            if (m.find()) {
-                java.util.Calendar cal = java.util.Calendar.getInstance();
-                cal.set(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)) - 1,
-                    Integer.parseInt(m.group(3)), Integer.parseInt(m.group(4)),
-                    Integer.parseInt(m.group(5)), Integer.parseInt(m.group(6)));
-                cal.set(java.util.Calendar.MILLISECOND, 0);
-                return cal.getTimeInMillis();
-            }
-        }
-        return modified;
+        long t = nameTime(name);
+        return t > 0 ? t : modified;
     }
 
     private static boolean inWindows(List<long[]> windows, long t) {
@@ -237,21 +248,35 @@ public class RecordingSync {
             } catch (Exception ex) { Log.e("DW_REC", "scan: " + ex); pass.allOk = false; }
             finally { if (c != null && !c.isClosed()) c.close(); }
 
-            /* 2. User-granted folder (Vivo: Recordings/Record/Call). */
+            /* 2. User-granted folder (Vivo: Recordings/Record/Call).
+               One cursor query per directory returns every child's name,
+               timestamp and size; per-file DocumentFile calls blocked the
+               SAF provider for minutes on Vivo's 1,600-file folder. */
             String tree = getTree(context);
             if (tree != null && !tree.isEmpty() && !pass.stop) {
                 try {
-                    DocumentFile root = DocumentFile.fromTreeUri(context, Uri.parse(tree));
-                    if (root != null) scanTree(context, root, last, windows, pass, 0);
+                    Uri treeUri = Uri.parse(tree);
+                    List<Entry> entries = new ArrayList<>();
+                    collectEntries(context, treeUri,
+                        DocumentsContract.getTreeDocumentId(treeUri), entries, 0);
+                    Log.i("DW_REC", "tree files=" + entries.size());
+                    java.util.Collections.sort(entries, (a, b) ->
+                        a.time == b.time ? b.name.compareTo(a.name)
+                            : Long.compare(b.time, a.time));
+                    for (Entry e : entries) {
+                        if (pass.stop) break;
+                        pass.tryEntry(context, e);
+                    }
                 } catch (Exception ex) { Log.e("DW_REC", "tree: " + ex); pass.allOk = false; }
             }
 
+            android.content.SharedPreferences prefs = Config.getSharedPreferences(context);
+            if (pass.allOk) prefs.edit().putLong(PREF_LAST_RUN, now).apply();
             if (pass.allOk && !pass.hitLimit) {
-                Config.getSharedPreferences(context).edit().putLong(PREF_LAST, now).apply();
+                prefs.edit().putLong(PREF_LAST, now).apply();
             }
             if (done.size() > DONE_CAP) done.clear();
-            Config.getSharedPreferences(context).edit()
-                .putStringSet(PREF_DONE, new HashSet<>(done)).apply();
+            prefs.edit().putStringSet(PREF_DONE, new HashSet<>(done)).apply();
             Log.i("DW_REC", "sent=" + pass.sent + " ok=" + pass.allOk
                 + " limit=" + pass.hitLimit + " auth=" + pass.authFailed
                 + " simSkipped=" + pass.simSkipped + " simFilter=" + (office != null));
@@ -261,23 +286,50 @@ public class RecordingSync {
         }
     }
 
-    private static void scanTree(Context context, DocumentFile dir, long last,
-                                 List<long[]> windows, Pass pass, int depth) {
-        if (depth > 4 || pass.stop) return;
-        DocumentFile[] files = dir.listFiles();
-        if (depth == 0) Log.i("DW_REC", "tree files=" + (files == null ? -1 : files.length));
-        if (files == null) return;
-        /* Newest first by filename (Vivo names carry the date). Calling
-           lastModified() on 1500 provider entries is far too slow. */
-        java.util.Arrays.sort(files, (a, b) -> String.valueOf(b.getName()).compareTo(String.valueOf(a.getName())));
-        for (DocumentFile f : files) {
-            if (pass.stop) return;
-            if (f.isDirectory()) { scanTree(context, f, last, windows, pass, depth + 1); continue; }
-            String name = f.getName();
-            if (name == null) continue;
-            /* No time watermark or per-file provider calls here: the done-key
-               set prevents re-uploads and size is read only for new files. */
-            pass.tryDocument(f, name);
+    /** One SAF query per folder: id, name, mime, modified, size. */
+    private static void collectEntries(Context context, Uri treeUri, String parentDocId,
+                                       List<Entry> out, int depth) {
+        if (depth > 4) return;
+        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId);
+        String[] proj = {
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+            DocumentsContract.Document.COLUMN_SIZE
+        };
+        try (Cursor c = context.getContentResolver().query(children, proj, null, null, null)) {
+            if (c == null) return;
+            while (c.moveToNext()) {
+                String docId = c.getString(0);
+                String name = c.getString(1);
+                String mime = c.getString(2);
+                if (docId == null || name == null) continue;
+                if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+                    collectEntries(context, treeUri, docId, out, depth + 1);
+                    continue;
+                }
+                long lm = c.isNull(3) ? 0 : c.getLong(3);
+                long size = c.isNull(4) ? 0 : c.getLong(4);
+                long t = nameTime(name);
+                if (t <= 0) t = lm;
+                out.add(new Entry(DocumentsContract.buildDocumentUriUsingTree(treeUri, docId),
+                    name, t, size));
+            }
+        }
+    }
+
+    private static final class Entry {
+        final Uri uri;
+        final String name;
+        final long time;
+        final long size;
+
+        Entry(Uri uri, String name, long time, long size) {
+            this.uri = uri;
+            this.name = name;
+            this.time = time;
+            this.size = size;
         }
     }
 
@@ -304,24 +356,26 @@ public class RecordingSync {
             return RecordingSync.deviceId(context);
         }
 
-        /** Folder-picker file: size is read only after the done-key check. */
-        void tryDocument(DocumentFile f, String name) {
+        /** SAF entry metadata already came from the folder cursor. */
+        void tryEntry(Context context, Entry e) {
             if (stop) return;
             String device = deviceId();
-            String key = device + "|" + name;
+            String key = device + "|" + e.name;
             if (done.contains(key)) return;
-            if (!inWindows(office, fileTime(name, f.lastModified()))) { simSkipped++; return; }
+            if (!inWindows(office, e.time)) { simSkipped++; return; }
             if (sent >= MAX_PER_RUN) { hitLimit = true; stop = true; return; }
-            long size;
-            try { size = f.length(); } catch (Exception ex) { size = -1; }
-            if (size == 0) { done.add(key); Log.i("DW_REC", "skip empty: " + name); return; }
-            try (InputStream in = context.getContentResolver().openInputStream(f.getUri())) {
+            if (e.size == 0) { done.add(key); Log.i("DW_REC", "skip empty: " + e.name); return; }
+            try (InputStream in = context.getContentResolver().openInputStream(e.uri)) {
                 if (in == null) return;
-                int code = upload(in, name, 0, device);
+                int code = upload(in, e.name, 0, device);
                 if (code == 200) { sent++; done.add(key); }
                 else if (code == 401) { authFailed = true; allOk = false; stop = true; }
                 else { allOk = false; stop = true; }
-            } catch (Exception ex) { Log.e("DW_REC", "tree file: " + ex); }
+            } catch (Exception ex) {
+                Log.e("DW_REC", "tree file: " + ex);
+                allOk = false;
+                stop = true;
+            }
         }
 
         void tryFile(InputStream in, String name, long modified, long size) {
@@ -400,6 +454,7 @@ public class RecordingSync {
                 if (cc != null) { j.put("callCount", cc.getCount()); cc.close(); }
             } catch (Exception ignored) { }
             j.put("watermark", Config.getSharedPreferences(context).getLong(PREF_LAST, 0));
+            j.put("lastRun", getLastSyncAt(context));
             j.put("doneKeys", Config.getSharedPreferences(context).getStringSet(PREF_DONE, new HashSet<String>()).size());
 
             String col = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
