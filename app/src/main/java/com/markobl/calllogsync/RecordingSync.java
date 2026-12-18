@@ -8,6 +8,7 @@ import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.Uri;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.provider.CallLog;
 import android.provider.DocumentsContract;
@@ -106,6 +107,13 @@ public class RecordingSync {
         if (nc.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) return "mobile";
         if (nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) return "ethernet";
         return "other";
+    }
+
+    private static boolean isCharging(Context context) {
+        try {
+            BatteryManager bm = (BatteryManager) context.getSystemService(Context.BATTERY_SERVICE);
+            return bm != null && bm.isCharging();
+        } catch (Exception ex) { return false; }
     }
 
     private static List<long[]> callWindows(Context context) {
@@ -215,7 +223,7 @@ public class RecordingSync {
             List<long[]> office = officeWindows(context, simSlot);
             String net = networkKind(context);
             boolean lanFirst = "wifi".equals(net) || "ethernet".equals(net);
-            Pass pass = new Pass(context, token, done, office, lanFirst);
+            Pass pass = new Pass(context, token, done, office, lanFirst, isCharging(context));
             List<long[]> windows = callWindows(context);
 
             /* 1. All audio in MediaStore, any folder. */
@@ -340,6 +348,7 @@ public class RecordingSync {
         final Set<String> done;
         final List<long[]> office;
         final boolean lanFirst;
+        final boolean charging;
         boolean lanFailed = false;
         int sent = 0;
         int simSkipped = 0;
@@ -349,12 +358,19 @@ public class RecordingSync {
         boolean stop = false;
 
         Pass(Context context, String token, Set<String> done, List<long[]> office,
-             boolean lanFirst) {
+             boolean lanFirst, boolean charging) {
             this.context = context;
             this.token = token;
             this.done = done;
             this.office = office;
             this.lanFirst = lanFirst;
+            this.charging = charging;
+        }
+
+        /** Office LAN on the charger drains an existing backlog 5x faster;
+           mobile data / non-LAN stays at the battery-friendly 100. */
+        private int maxPerRun() {
+            return lanFirst && !lanFailed && charging ? 500 : MAX_PER_RUN;
         }
 
         String deviceId() {
@@ -369,7 +385,7 @@ public class RecordingSync {
             String key = device + "|" + name;
             if (done.contains(key)) return;
             if (!inWindows(office, time)) { simSkipped++; return; }
-            if (sent >= MAX_PER_RUN) { hitLimit = true; stop = true; return; }
+            if (sent >= maxPerRun()) { hitLimit = true; stop = true; return; }
             if (size <= 0) { done.add(key); Log.i("DW_REC", "skip empty: " + name); return; }
             int code = 0;
             /* Office Wi-Fi / Ethernet: upload straight to the LAN PC (fast,

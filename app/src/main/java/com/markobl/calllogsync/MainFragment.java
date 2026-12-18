@@ -72,6 +72,9 @@ public class MainFragment extends Fragment implements View.OnClickListener {
             new Thread(() -> {
                 try { RecordingSync.sync(app); RecordingSync.diag(app); }
                 catch (Exception ignored) {}
+                if (getActivity() != null) {
+                    getActivity().runOnUiThread(() -> { if (isAdded()) updateView(); });
+                }
             }).start();
         }
     }

@@ -9,8 +9,8 @@ android {
         applicationId "com.designwala.callsync"
         minSdk 26
         targetSdk 32
-        versionCode 32
-        versionName "1.2.11-designwala"
+        versionCode 33
+        versionName "1.2.12-designwala"
 
         /* HTTPS endpoint exposed through the existing Tailscale Funnel, for
            mobile data and any non-office Wi-Fi. Office Wi-Fi uses the direct
